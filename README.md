@@ -63,6 +63,11 @@ followup -> user/message -> turn/start -> step/start
          -> projection(turnBoundary)
 ```
 
+## 文档
+
+- [架构说明](docs/architecture.md)
+- [Cordis 实战：高并发持续爬取 Agent](docs/cordis-tutorial.md)
+
 ## 运行
 
 ```bash

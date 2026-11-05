@@ -29,3 +29,7 @@
 - 工具调用：在 `step/start` 与 `step/end` 之间增加 tool 事件。
 - 附件策略：在 `AttachmentStore.save()` 前增加类型、大小和内容校验。
 - RPC/schema：向 `TypertRegistry` 注册序列化 schema。
+
+## 延伸阅读
+
+- [Cordis 实战：高并发持续爬取 Agent](cordis-tutorial.md)：以 URL 前沿、固定并发抓取、类型化事件和 effect 生命周期为例，说明如何用 Cordis 组合持续运行的采集 Agent。
