@@ -1,12 +1,9 @@
-import {
-  AgentLoop,
-  AgentRegistry,
-  SessionStore,
-  SystemPrompt,
-  ToolRegistry,
-  defineTool,
-} from "./core/index.js";
-import type { Responder } from "./core/index.js";
+import { AgentLoop } from "./core/agent-loop/index.js";
+import { AgentRegistry } from "./core/agent/index.js";
+import type { LlmAdapter } from "./core/llm/index.js";
+import { SessionStore } from "./core/session/index.js";
+import { SystemPrompt } from "./core/system-prompt/index.js";
+import { ToolRegistry, defineTool } from "./core/tools/index.js";
 
 const sessions = new SessionStore();
 const systemPrompt = new SystemPrompt();
@@ -18,19 +15,21 @@ systemPrompt.section({
   text: "You are {{agent_id}}, a minimal Agent Harness agent.",
 });
 
-const responder: Responder = (request) => {
-  if (request.step === 1) {
-    return {
-      toolCalls: [{ name: "sum", arguments: { a: 20, b: 22 } }],
-    };
-  }
+const llm: LlmAdapter = {
+  complete(request) {
+    if (request.step === 1) {
+      return {
+        toolCalls: [{ name: "sum", arguments: { a: 20, b: 22 } }],
+      };
+    }
 
-  return {
-    text: `工具执行结果：${request.toolResults[0]?.content ?? "无"}`,
-  };
+    return {
+      text: `工具执行结果：${request.toolResults[0]?.content ?? "无"}`,
+    };
+  },
 };
 
-const loop = new AgentLoop(sessions, { responder, systemPrompt, tools });
+const loop = new AgentLoop(sessions, { llm, systemPrompt, tools });
 const agents = new AgentRegistry(loop);
 
 agents.events.on((event) => {

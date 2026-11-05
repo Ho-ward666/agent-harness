@@ -1,7 +1,7 @@
 import type { Session } from '../session/index.js'
 import type { Scope } from '../scope/index.js'
-import { projectTurnBoundary } from '../projection.js'
-import type { TurnBoundaryProjection } from '../projection.js'
+import { projectTurnBoundary } from './projection.js'
+import type { TurnBoundaryProjection } from './projection.js'
 import { EventBus } from '../../utils/index.js'
 
 export type AgentStatus = 'idle' | 'running'

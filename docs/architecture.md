@@ -4,11 +4,14 @@
 
 | 模块 | 职责 | dsh 对应概念 |
 | --- | --- | --- |
-| `core/runtime-types.ts` | Agent 公共接口与生命周期事件 | `core/agent` |
-| `core/agent-registry.ts` | 在线 Agent 注册、查找与释放 | `AgentRegistry` |
-| `core/agent-loop.ts` | 消费输入并驱动 Turn/Step | `core/agent-loop` |
-| `core/projection.ts` | 从 Session 事件纯函数折叠边界 | `projection.ts` |
-| `session/session.ts` | 追加式会话事件日志 | `core/session` |
+| `core/agent/` | Agent 公共接口、注册表与 Turn/Step 投影 | `core/agent` |
+| `core/agent-loop/` | 输入队列、Turn/Step 状态机与工具循环 | `core/agent-loop` |
+| `core/llm/` | 模型适配器及请求/响应协议 | `llm/llm` |
+| `core/scope/` | 按 Agent 隔离的注册与生命周期 | `core/scope` |
+| `core/session/` | 追加式会话事件与消息派生 | `core/session` |
+| `core/system-prompt/` | 有序提示词段与变量组装 | `core/system-prompt` |
+| `core/tools/` | 工具注册、schema 与批量执行 | `core/tools` |
+| `session/` | `core/session` 的兼容导出入口 | — |
 | `interaction/user-questions.ts` | 向用户提问并等待回答 | `interaction/user-questions` |
 | `attachment/store.ts` | 附件准入与内存存储 | `attachment/attachment` |
 | `typert/registry.ts` | 运行时 schema 注册表 | `typert/registry` |
@@ -16,17 +19,18 @@
 ## 生命周期
 
 1. `AgentRegistry.create()` 委托 `AgentFactory` 创建 Agent。
-2. `Agent.followup()` 把用户消息写入 Session。
-3. `AgentLoop` 按顺序打开 Turn 和 Step。
-4. 每一步的输入、输出与边界都以事件形式留在 Session 中。
+2. `AgentLoop` 从 `SystemPrompt` 组装提示词，并读取 `ToolRegistry` 的可见 schema。
+3. `LlmAdapter` 返回文本或工具调用；工具由 `ToolRegistry.executeBatch()` 执行。
+4. 每一步的输入、输出、工具调用与边界都以事件形式留在 Session 中。
 5. `projectTurnBoundary()` 从日志派生当前 Turn/Step 状态。
-6. `AgentHandle.dispose()` 把 Agent 从在线注册表移除。
+6. `AgentHandle.dispose()` 停止工作、释放 Agent Scope、移除 Session 与在线注册。
 
 ## 扩展点
 
-- 模型接入：替换 `AgentLoop` 内部的 responder。
+- 模型接入：实现 `core/llm` 的 `LlmAdapter`。
 - 持久化：为 `SessionStore` 增加 JSONL 或数据库实现。
-- 工具调用：在 `step/start` 与 `step/end` 之间增加 tool 事件。
+- 工具扩展：向 `ToolRegistry` 注册工具，或通过 Agent Scope 注册私有工具。
+- 提示词扩展：向 `SystemPrompt` 注册全局或作用域提示词段与变量。
 - 附件策略：在 `AttachmentStore.save()` 前增加类型、大小和内容校验。
 - RPC/schema：向 `TypertRegistry` 注册序列化 schema。
 

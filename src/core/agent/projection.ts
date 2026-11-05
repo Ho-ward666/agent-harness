@@ -1,13 +1,13 @@
-import type { SessionEvent } from "./session/index.js";
+import type { SessionEvent } from '../session/index.js'
 
 export interface TurnBoundaryProjection {
-  readonly openTurnStartSeq: number | null;
-  readonly lastStepStartSeq: number | null;
+  readonly openTurnStartSeq: number | null
+  readonly lastStepStartSeq: number | null
   readonly lastStepBoundary: {
-    readonly kind: "start" | "end";
-    readonly seq: number;
-  } | null;
-  readonly lastTurn: number;
+    readonly kind: 'start' | 'end'
+    readonly seq: number
+  } | null
+  readonly lastTurn: number
 }
 
 export const initialTurnBoundary: TurnBoundaryProjection = {
@@ -15,34 +15,34 @@ export const initialTurnBoundary: TurnBoundaryProjection = {
   lastStepStartSeq: null,
   lastStepBoundary: null,
   lastTurn: 0,
-};
+}
 
 export function projectTurnBoundary(
   events: readonly SessionEvent[],
 ): TurnBoundaryProjection {
   return events.reduce<TurnBoundaryProjection>((state, event) => {
     switch (event.type) {
-      case "turn/start":
+      case 'turn/start':
         return {
           ...state,
           openTurnStartSeq: event.seq,
           lastTurn: event.turn,
-        };
-      case "turn/end":
-        return { ...state, openTurnStartSeq: null };
-      case "step/start":
+        }
+      case 'turn/end':
+        return { ...state, openTurnStartSeq: null }
+      case 'step/start':
         return {
           ...state,
           lastStepStartSeq: event.seq,
-          lastStepBoundary: { kind: "start", seq: event.seq },
-        };
-      case "step/end":
+          lastStepBoundary: { kind: 'start', seq: event.seq },
+        }
+      case 'step/end':
         return {
           ...state,
-          lastStepBoundary: { kind: "end", seq: event.seq },
-        };
+          lastStepBoundary: { kind: 'end', seq: event.seq },
+        }
       default:
-        return state;
+        return state
     }
-  }, initialTurnBoundary);
+  }, initialTurnBoundary)
 }

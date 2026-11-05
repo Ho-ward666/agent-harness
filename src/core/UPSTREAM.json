@@ -1,0 +1,12 @@
+{
+  "source": "https://github.com/deepseek-ai/deepseek-harness",
+  "modules": {
+    "agent": "packages/core/agent",
+    "agent-loop": "packages/core/agent-loop",
+    "llm": "packages/llm/llm",
+    "scope": "packages/core/scope",
+    "session": "packages/core/session",
+    "system-prompt": "packages/core/system-prompt",
+    "tools": "packages/core/tools"
+  }
+}

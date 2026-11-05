@@ -15,34 +15,13 @@ import type {
   SessionStore,
   SessionToolCall,
 } from '../session/index.js'
+import { EchoLlmAdapter } from '../llm/index.js'
+import type { LlmAdapter, LlmToolCall } from '../llm/index.js'
 import type { SystemPrompt } from '../system-prompt/index.js'
-import type { ToolCall, ToolRegistry, ToolResult, ToolSchema } from '../tools/index.js'
-
-export interface ModelRequest {
-  readonly agentId: string
-  readonly step: number
-  readonly system: string
-  readonly messages: readonly Message[]
-  readonly tools: readonly ToolSchema[]
-  readonly toolResults: readonly ToolResult[]
-  readonly signal: AbortSignal
-}
-
-export interface ModelResponse {
-  readonly text?: string
-  readonly toolCalls?: readonly ToolCallRequest[]
-}
-
-export interface ToolCallRequest {
-  readonly id?: string
-  readonly name: string
-  readonly arguments: Readonly<Record<string, unknown>>
-}
-
-export type Responder = (request: ModelRequest) => ModelResponse | Promise<ModelResponse>
+import type { ToolCall, ToolRegistry, ToolResult } from '../tools/index.js'
 
 export interface AgentLoopOptions {
-  readonly responder?: Responder
+  readonly llm?: LlmAdapter
   readonly systemPrompt: SystemPrompt
   readonly tools: ToolRegistry
   readonly maxSteps?: number
@@ -50,11 +29,6 @@ export interface AgentLoopOptions {
 
 interface Input {
   readonly content: string
-}
-
-const echoResponder: Responder = (request) => {
-  const latest = [...request.messages].reverse().find((message) => message.role === 'user')
-  return { text: `echo: ${latest?.content ?? ''}` }
 }
 
 class LocalAgent implements Agent {
@@ -71,7 +45,7 @@ class LocalAgent implements Agent {
     readonly session: Session,
     readonly scope: Scope,
     private readonly options: AgentOptions,
-    private readonly responder: Responder,
+    private readonly llm: LlmAdapter,
     private readonly systemPrompt: SystemPrompt,
     private readonly tools: ToolRegistry,
     private readonly maxSteps: number,
@@ -157,9 +131,11 @@ class LocalAgent implements Agent {
         this.session.append({ type: 'step/start', turn, step })
         openStep = true
 
-        const response = await this.responder({
+        const response = await this.llm.complete({
           agentId: this.id,
           step,
+          ...(this.options.provider ? { provider: this.options.provider } : {}),
+          ...(this.options.model ? { model: this.options.model } : {}),
           system: this.systemPrompt.render(this.promptContext(), this.scope),
           messages: this.session.deriveMessages(),
           tools: this.tools.schemas(this.scope),
@@ -171,7 +147,7 @@ class LocalAgent implements Agent {
           this.appendMessage('assistant', response.text)
         }
 
-        const calls = (response.toolCalls ?? []).map<SessionToolCall>((call) => ({
+        const calls = (response.toolCalls ?? []).map<SessionToolCall>((call: LlmToolCall) => ({
           id: call.id ?? createId('tool'),
           name: call.name,
           arguments: call.arguments,
@@ -264,7 +240,7 @@ class LocalAgent implements Agent {
 export class AgentLoop implements AgentFactory {
   readonly events = new EventBus<AgentEvent>()
 
-  private readonly responder: Responder
+  private readonly llm: LlmAdapter
   private readonly systemPrompt: SystemPrompt
   private readonly tools: ToolRegistry
   private readonly maxSteps: number
@@ -273,7 +249,7 @@ export class AgentLoop implements AgentFactory {
     private readonly sessions: SessionStore,
     options: AgentLoopOptions,
   ) {
-    this.responder = options.responder ?? echoResponder
+    this.llm = options.llm ?? new EchoLlmAdapter()
     this.systemPrompt = options.systemPrompt
     this.tools = options.tools
     this.maxSteps = options.maxSteps ?? 8
@@ -289,7 +265,7 @@ export class AgentLoop implements AgentFactory {
       session,
       scope,
       options.agentOptions ?? {},
-      this.responder,
+      this.llm,
       this.systemPrompt,
       this.tools,
       this.maxSteps,

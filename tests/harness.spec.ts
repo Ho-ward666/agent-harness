@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  AgentLoop,
-  AgentRegistry,
-  Scope,
-  SessionStore,
-  SystemPrompt,
-  ToolRegistry,
-  defineTool,
-  projectTurnBoundary,
-} from '../src/core/index.js'
-import type { Responder } from '../src/core/index.js'
+import { AgentLoop } from '../src/core/agent-loop/index.js'
+import { AgentRegistry } from '../src/core/agent/index.js'
+import { projectTurnBoundary } from '../src/core/agent/projection.js'
+import type { LlmAdapter } from '../src/core/llm/index.js'
+import { Scope } from '../src/core/scope/index.js'
+import { SessionStore } from '../src/core/session/index.js'
+import { SystemPrompt } from '../src/core/system-prompt/index.js'
+import { ToolRegistry, defineTool } from '../src/core/tools/index.js'
 import { TypertRegistry } from '../src/typert/registry.js'
 
 test('AgentLoop records steps, executes scoped tools, and updates projection', async () => {
@@ -24,20 +21,22 @@ test('AgentLoop records steps, executes scoped tools, and updates projection', a
     text: 'Global prompt for {{agent_id}}.',
   })
 
-  const responder: Responder = (request) => {
-    if (request.step === 1) {
-      assert.deepEqual(request.tools.map((tool) => tool.name), ['sum'])
-      return {
-        toolCalls: [{ name: 'sum', arguments: { a: 1, b: 2 } }],
+  const llm: LlmAdapter = {
+    complete(request) {
+      if (request.step === 1) {
+        assert.deepEqual(request.tools.map((tool) => tool.name), ['sum'])
+        return {
+          toolCalls: [{ name: 'sum', arguments: { a: 1, b: 2 } }],
+        }
       }
-    }
 
-    assert.equal(request.toolResults[0]?.content, '3')
-    return { text: 'sum is 3' }
+      assert.equal(request.toolResults[0]?.content, '3')
+      return { text: 'sum is 3' }
+    },
   }
 
   const loop = new AgentLoop(sessions, {
-    responder,
+    llm,
     systemPrompt,
     tools,
     maxSteps: 4,

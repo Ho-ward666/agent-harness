@@ -5,5 +5,5 @@ coverage/
 *.log
 .DS_Store
 
-local/*
-!local/README.md
+.local/*
+!.local/README.md
