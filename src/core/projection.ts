@@ -1,4 +1,4 @@
-import type { SessionEvent } from "../session/index.js";
+import type { SessionEvent } from "./session/index.js";
 
 export interface TurnBoundaryProjection {
   readonly openTurnStartSeq: number | null;

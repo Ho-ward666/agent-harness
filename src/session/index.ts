@@ -1,9 +1,2 @@
-export { Session } from "./session.js";
-export { SessionStore } from "./store.js";
-export type {
-  Message,
-  SessionEvent,
-  SessionEventInput,
-  SessionEventListener,
-  SessionId,
-} from "./types.js";
+/** Compatibility entry for the Session implementation now owned by core/session. */
+export * from '../core/session/index.js'
