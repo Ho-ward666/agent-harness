@@ -13,7 +13,6 @@
 | `core/tools/` | 工具注册、schema 与批量执行 | `core/tools` |
 | `interaction/user-questions.ts` | 向用户提问并等待回答 | `interaction/user-questions` |
 | `attachment/store.ts` | 附件准入与内存存储 | `attachment/attachment` |
-| `typert/registry.ts` | 运行时 schema 注册表 | `typert/registry` |
 
 ## 生命周期
 
@@ -31,7 +30,6 @@
 - 工具扩展：向 `ToolRegistry` 注册工具，或通过 Agent Scope 注册私有工具。
 - 提示词扩展：向 `SystemPrompt` 注册全局或作用域提示词段与变量。
 - 附件策略：在 `AttachmentStore.save()` 前增加类型、大小和内容校验。
-- RPC/schema：向 `TypertRegistry` 注册序列化 schema。
 
 ## 延伸阅读
 

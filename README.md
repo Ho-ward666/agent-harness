@@ -22,7 +22,6 @@ agent-harness/
 │   │   ├── README.md
 │   │   └── UPSTREAM.json
 │   ├── interaction/
-│   ├── typert/
 │   ├── utils/
 │   ├── env.d.ts
 │   └── main.ts

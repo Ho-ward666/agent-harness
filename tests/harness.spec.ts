@@ -8,7 +8,6 @@ import { Scope } from '../src/core/scope/index.js'
 import { SessionStore } from '../src/core/session/index.js'
 import { SystemPrompt } from '../src/core/system-prompt/index.js'
 import { ToolRegistry, defineTool } from '../src/core/tools/index.js'
-import { TypertRegistry } from '../src/typert/registry.js'
 
 test('AgentLoop records steps, executes scoped tools, and updates projection', async () => {
   const sessions = new SessionStore()
@@ -130,13 +129,4 @@ test('projection accepts an empty log', () => {
     lastStepBoundary: null,
     lastTurn: 0,
   })
-})
-
-test('TypertRegistry resolves registered schemas and supports removal', () => {
-  const registry = new TypertRegistry()
-  const dispose = registry.register('demo.schema', { type: 'object' })
-
-  assert.deepEqual(registry.resolve('demo.schema'), { type: 'object' })
-  dispose()
-  assert.equal(registry.get('demo.schema'), undefined)
 })
