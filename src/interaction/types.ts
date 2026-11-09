@@ -1,4 +1,4 @@
-import type { SessionId } from "../session/index.js";
+import type { SessionId } from "../core/session/index.js";
 
 export type QuestionId = string;
 

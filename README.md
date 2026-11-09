@@ -22,7 +22,6 @@ agent-harness/
 │   │   ├── README.md
 │   │   └── UPSTREAM.json
 │   ├── interaction/
-│   ├── session/           # core/session 的兼容入口
 │   ├── typert/
 │   ├── utils/
 │   ├── env.d.ts

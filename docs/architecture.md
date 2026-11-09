@@ -11,7 +11,6 @@
 | `core/session/` | 追加式会话事件与消息派生 | `core/session` |
 | `core/system-prompt/` | 有序提示词段与变量组装 | `core/system-prompt` |
 | `core/tools/` | 工具注册、schema 与批量执行 | `core/tools` |
-| `session/` | `core/session` 的兼容导出入口 | — |
 | `interaction/user-questions.ts` | 向用户提问并等待回答 | `interaction/user-questions` |
 | `attachment/store.ts` | 附件准入与内存存储 | `attachment/attachment` |
 | `typert/registry.ts` | 运行时 schema 注册表 | `typert/registry` |

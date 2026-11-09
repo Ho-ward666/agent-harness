@@ -53,5 +53,3 @@ flowchart TD
   tools -->|"使用 ScopedRegistry"| scope
   session -->|"生成 Session ID"| utils
 ```
-
-`../session/` 保留为兼容入口，实际实现位于 `core/session/`。
