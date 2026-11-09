@@ -13,6 +13,7 @@
 | `core/tools/` | 工具注册、schema 与批量执行 | `core/tools` |
 | `interaction/user-questions.ts` | 向用户提问并等待回答 | `interaction/user-questions` |
 | `attachment/store.ts` | 附件准入与内存存储 | `attachment/attachment` |
+| `plugin/web-search/` | 可替换 provider 的网页搜索工具 | 搜索工具插件 |
 
 ## 生命周期
 
@@ -28,6 +29,7 @@
 - 模型接入：实现 `core/llm` 的 `LlmAdapter`。
 - 持久化：为 `SessionStore` 增加 JSONL 或数据库实现。
 - 工具扩展：向 `ToolRegistry` 注册工具，或通过 Agent Scope 注册私有工具。
+- Web 搜索：实现 `WebSearchProvider`，或安装 `WebSearchPlugin` 注册 `web_search`。
 - 提示词扩展：向 `SystemPrompt` 注册全局或作用域提示词段与变量。
 - 附件策略：在 `AttachmentStore.save()` 前增加类型、大小和内容校验。
 

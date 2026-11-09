@@ -22,6 +22,8 @@ agent-harness/
 │   │   ├── README.md
 │   │   └── UPSTREAM.json
 │   ├── interaction/
+│   ├── plugin/
+│   │   └── web-search/    # 可替换 provider 的网页搜索能力
 │   ├── utils/
 │   ├── env.d.ts
 │   └── main.ts
@@ -55,6 +57,19 @@ const { agent } = await agents.create({ sessionId: "demo" })
 await agent.followup("hello")
 await agent.whenIdle()
 ```
+
+## Web 搜索插件
+
+`WebSearchPlugin` 向 `ToolRegistry` 注册 `web_search` 工具，可全局安装，也可绑定到单个 Agent Scope。
+
+```ts
+import { WebSearchPlugin } from "./plugin/index.js"
+
+const webSearch = new WebSearchPlugin()
+webSearch.install(tools, agent.scope)
+```
+
+默认 provider 使用 DuckDuckGo HTML 搜索，无需 API key。需要更换搜索服务时，实现 `WebSearchProvider` 并通过 `new WebSearchPlugin({ provider })` 注入。
 
 ## 内部文件依赖图
 
@@ -101,6 +116,7 @@ pnpm install
 pnpm dev
 pnpm typecheck
 pnpm exec tsx --test tests/harness.spec.ts
+pnpm exec tsx --test tests/web-search.spec.ts
 ```
 
 当前默认使用 `EchoLlmAdapter`，可在构造 `AgentLoop` 时替换为其他 `LlmAdapter`。
