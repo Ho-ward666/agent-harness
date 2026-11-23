@@ -5,9 +5,50 @@ import type { NewsField } from './plugin/news-source/index.js'
 import { NewsRuntime } from './news/runtime.js'
 
 const DEFAULT_DB = '.local/news.db'
+const MAX_ITEMS = Number(process.env.NEWS_MAX_ITEMS ?? 20)
 
 mkdirSync('.local', { recursive: true })
-const runtime = new NewsRuntime({ storeOptions: { path: process.env.NEWS_DB_PATH ?? DEFAULT_DB } })
+const controller = new AbortController()
+const progress = new Map<string, number>()
+let interrupted = false
+
+process.once('SIGINT', () => {
+  if (interrupted) process.exit(130)
+  interrupted = true
+  controller.abort()
+  console.log('\n收到 Ctrl+C，正在取消未完成的请求…（再按一次强制退出）')
+})
+
+const runtime = new NewsRuntime({
+  storeOptions: { path: process.env.NEWS_DB_PATH ?? DEFAULT_DB },
+  maxItemsPerSource: MAX_ITEMS,
+  onEvent(event) {
+    if (event.type === 'source/start') {
+      progress.set(event.sourceId, 0)
+      console.log(`→ ${event.name} 采集中…`)
+      return
+    }
+    if (event.type === 'article/saved') {
+      const count = (progress.get(event.article.sourceId) ?? 0) + 1
+      progress.set(event.article.sourceId, count)
+      if (count % 5 === 0) console.log(`   · 已保存 ${count} 篇`)
+      return
+    }
+    if (event.type === 'source/end') {
+      const result = event.result
+      console.log(
+        `${result.status === 'failed' ? '✗' : result.status === 'partial' ? '!' : '✓'} `
+        + `${result.name}  +${result.inserted} 新 / ${result.duplicates} 重复 / ${result.failed} 失败`
+        + `  ${(result.durationMs / 1000).toFixed(1)}s`
+        + `${result.error ? `  — ${result.error}` : ''}`,
+      )
+      return
+    }
+    if (event.type === 'source/error') {
+      console.log(`✗ ${event.sourceId}：${event.message}`)
+    }
+  },
+})
 const [command, ...rest] = process.argv.slice(2)
 
 try {
@@ -43,12 +84,20 @@ function printSources(): void {
 }
 
 async function refresh(targets: readonly string[]): Promise<void> {
-  const results = await runtime.refresh(targets.length > 0 ? targets : undefined)
-  for (const result of results) {
-    console.log(
-      `${result.status.padEnd(8)} ${result.name.padEnd(22)} +${result.inserted} new, ${result.duplicates} dup, ${result.failed} failed, ${result.durationMs}ms${result.error ? ` — ${result.error}` : ''}`,
-    )
-  }
+  const scope = targets.length > 0 ? targets.join(', ') : '全部启用来源'
+  console.log(`开始采集：${scope}（每来源最多 ${MAX_ITEMS} 篇，可用 NEWS_MAX_ITEMS 调整）`)
+
+  const startedAt = Date.now()
+  const results = await runtime.refresh(
+    targets.length > 0 ? targets : undefined,
+    controller.signal,
+  )
+  const inserted = results.reduce((total, result) => total + result.inserted, 0)
+  const failed = results.filter((result) => result.status === 'failed').length
+  console.log(
+    `完成：${results.length} 个来源，新增 ${inserted} 篇，失败 ${failed} 个，`
+    + `耗时 ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
+  )
 }
 
 function printNews(flags: Record<string, string>): void {
@@ -109,5 +158,9 @@ function usage(): void {
   news sources
   news refresh [ai|tech|finance|<source-id>]
   news news [--since 24h] [--field ai] [--topic chips] [--keyword 关键词] [--limit 20]
-  news brief [--since 24h] [--field finance]`)
+  news brief [--since 24h] [--field finance]
+
+环境变量：
+  NEWS_MAX_ITEMS=20   每个来源单轮最多处理的文章数
+  NEWS_DB_PATH        数据库路径，默认 .local/news.db`)
 }

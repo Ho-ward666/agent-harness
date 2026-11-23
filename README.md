@@ -84,11 +84,13 @@ webSearch.install(tools, agent.scope)
 
 ```bash
 pnpm news sources                  # 来源与 24h 健康状态
-pnpm news refresh ai               # 采集单个领域；也可传来源 id
+pnpm news refresh ai               # 采集单个领域；逐来源打印进度，Ctrl+C 可取消
 pnpm news news --since 24h --topic chips
 pnpm news brief --since 24h        # 带来源链接的简报
 pnpm tui                           # Ink 交互界面
 ```
+
+首次全量采集需要逐个抓取详情页，可能持续一到几分钟；`NEWS_MAX_ITEMS=5 pnpm news refresh ai` 可限制每个来源的条数，便于快速验证。
 
 关键约束：
 

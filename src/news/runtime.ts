@@ -37,6 +37,8 @@ export interface NewsRuntimeOptions {
   readonly store?: NewsStore
   readonly storeOptions?: StoreOptions
   readonly maxItemsPerSource?: number
+  /** Hard ceiling for one refresh call, default 10 minutes. */
+  readonly globalTimeoutMs?: number
   readonly onEvent?: (event: NewsEvent) => void
 }
 
@@ -54,6 +56,7 @@ export class NewsRuntime {
   private readonly cleaner: NewsCleaner
   private readonly discovery: NewsSourceService
   private readonly maxItems: number
+  private readonly globalTimeoutMs: number
   private readonly onEvent: (event: NewsEvent) => void
 
   constructor(options: NewsRuntimeOptions = {}) {
@@ -63,6 +66,7 @@ export class NewsRuntime {
     this.store = options.store ?? new NewsStore(options.storeOptions)
     this.discovery = new NewsSourceService(this.webfetch)
     this.maxItems = options.maxItemsPerSource ?? 20
+    this.globalTimeoutMs = options.globalTimeoutMs ?? 10 * 60_000
     this.onEvent = options.onEvent ?? (() => undefined)
 
     this.store.upsertSources(this.catalog.list())
@@ -74,7 +78,11 @@ export class NewsRuntime {
 
   async refresh(targets?: readonly string[], signal?: AbortSignal): Promise<SourceRefreshResult[]> {
     const sources = this.resolveSources(targets)
-    return mapLimit(sources, 3, (source) => this.refreshSource(source, signal))
+    const combined = AbortSignal.any([
+      ...(signal ? [signal] : []),
+      AbortSignal.timeout(this.globalTimeoutMs),
+    ])
+    return mapLimit(sources, 3, (source) => this.refreshSource(source, combined))
   }
 
   async refreshOne(sourceId: string, signal?: AbortSignal): Promise<SourceRefreshResult> {

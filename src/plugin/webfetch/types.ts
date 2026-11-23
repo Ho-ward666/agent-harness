@@ -5,6 +5,7 @@ export type WebFetchErrorCode =
   | 'blocked-redirect'
   | 'blocked-by-robots'
   | 'timeout'
+  | 'aborted'
   | 'network'
   | 'http'
   | 'too-large'

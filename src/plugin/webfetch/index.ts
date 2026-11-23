@@ -204,6 +204,9 @@ export class WebFetch {
         })
       } catch (error) {
         if (signal.aborted) {
+          if (request.signal?.aborted) {
+            throw new WebFetchError('aborted', `Request cancelled: ${current}`)
+          }
           throw new WebFetchError('timeout', `Timed out after ${this.options.timeoutMs}ms: ${current}`)
         }
         throw new WebFetchError('network', describe(error))
@@ -229,7 +232,12 @@ export class WebFetch {
         continue
       }
 
-      const body = await readBody(response, request.maxBytes ?? this.options.maxBytes)
+      const body = await readBody(
+        response,
+        request.maxBytes ?? this.options.maxBytes,
+        signal,
+        request.signal,
+      )
       return {
         response: {
           status: response.status,
@@ -248,22 +256,37 @@ function isRedirect(status: number): boolean {
   return status === 301 || status === 302 || status === 303 || status === 307 || status === 308
 }
 
-async function readBody(response: Response, maxBytes: number): Promise<Uint8Array> {
+async function readBody(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+  requestSignal: AbortSignal | undefined,
+): Promise<Uint8Array> {
   if (!response.body) return new Uint8Array()
 
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+  const onAbort = () => { void reader.cancel().catch(() => undefined) }
+  signal.addEventListener('abort', onAbort, { once: true })
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    total += value.byteLength
-    if (total > maxBytes) {
-      await reader.cancel()
-      throw new WebFetchError('too-large', `Response exceeds ${maxBytes} bytes`)
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel()
+        throw new WebFetchError('too-large', `Response exceeds ${maxBytes} bytes`)
+      }
+      chunks.push(value)
     }
-    chunks.push(value)
+    if (signal.aborted) throw abortError(requestSignal)
+  } catch (error) {
+    if (signal.aborted) throw abortError(requestSignal)
+    throw error
+  } finally {
+    signal.removeEventListener('abort', onAbort)
   }
 
   const merged = new Uint8Array(total)
@@ -273,6 +296,12 @@ async function readBody(response: Response, maxBytes: number): Promise<Uint8Arra
     offset += chunk.byteLength
   }
   return merged
+}
+
+function abortError(requestSignal: AbortSignal | undefined): WebFetchError {
+  return requestSignal?.aborted
+    ? new WebFetchError('aborted', 'Request cancelled while reading the body')
+    : new WebFetchError('timeout', 'Timed out while reading the response body')
 }
 
 function decode(body: Uint8Array, charset: string): string {
