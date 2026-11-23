@@ -1,0 +1,11 @@
+{
+  "items": [
+    {
+      "id": "api-1",
+      "url": "https://example.com/news/api-story",
+      "title": "Chipmaker reports record quarter",
+      "summary": "Revenue grew on data center demand.",
+      "publishedAt": "2026-11-21T12:00:00Z"
+    }
+  ]
+}

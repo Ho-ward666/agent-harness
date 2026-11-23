@@ -14,6 +14,13 @@
 | `interaction/user-questions.ts` | 向用户提问并等待回答 | `interaction/user-questions` |
 | `attachment/store.ts` | 附件准入与内存存储 | `attachment/attachment` |
 | `plugin/web-search/` | 可替换 provider 的网页搜索工具 | 搜索工具插件 |
+| `plugin/webfetch/` | 受控 HTTP：协议/内网/重定向校验、robots、体积上限、缓存 | 抓取工具插件 |
+| `plugin/news-source/` | 来源白名单、RSS/Atom/Sitemap/JSON/HTML 发现 | 新闻发现 |
+| `plugin/news-cleaner/` | 正文提取、URL/时间/标题规范化、质量标记 | 新闻清洗 |
+| `plugin/news-store/` | SQLite schema、幂等写入、查询、健康度、事件聚类 | 新闻存储 |
+| `plugin/news-agent/` | 新闻工具、简报、研究员提示词、OpenAI 适配器 | 新闻 Agent |
+| `news/runtime.ts` | 发现 -> 抓取 -> 清洗 -> 去重 -> 落库流水线 | 采集编排 |
+| `tui/` | Ink 命令界面与状态展示 | 终端界面 |
 
 ## 生命周期
 
@@ -23,6 +30,18 @@
 4. 每一步的输入、输出、工具调用与边界都以事件形式留在 Session 中。
 5. `projectTurnBoundary()` 从日志派生当前 Turn/Step 状态。
 6. `AgentHandle.dispose()` 停止工作、释放 Agent Scope、移除 Session 与在线注册。
+
+## 新闻数据流
+
+1. `NewsRuntime.refresh()` 读取启用来源，按领域或 id 解析目标。
+2. `NewsSourceService` 用 `WebFetch` 获取订阅源，解析为 `DiscoveredItem`。
+3. 游标过滤后，逐条校验 canonical URL 与域名白名单。
+4. 全文策略的来源抓取详情页；摘要策略只保存列表字段。
+5. `NewsCleaner` 提取正文与元数据，写入质量标记和内容指纹。
+6. `NewsStore` 以 canonical URL 与内容哈希幂等写入，并记录抓取与原始文档。
+7. `NewsAgentPlugin` 把查询、刷新、聚类与简报注册为工具，TUI 通过命令与 Agent 两种入口使用同一份数据。
+
+抓取记录、原始文档、清洗结果和事件簇分别落到 `fetch_records`、`raw_documents`、`articles`、`event_clusters`，任一环节失败都不会把记录标记为成功。
 
 ## 扩展点
 

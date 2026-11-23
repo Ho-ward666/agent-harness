@@ -23,7 +23,14 @@ agent-harness/
 │   │   └── UPSTREAM.json
 │   ├── interaction/
 │   ├── plugin/
-│   │   └── web-search/    # 可替换 provider 的网页搜索能力
+│   │   ├── web-search/    # 可替换 provider 的网页搜索能力
+│   │   ├── webfetch/      # 受控 HTTP 抓取、robots 与缓存
+│   │   ├── news-source/   # 来源白名单与 RSS/Atom/Sitemap 发现
+│   │   ├── news-cleaner/  # 正文提取、规范化与质量标记
+│   │   ├── news-store/    # SQLite 持久化、去重与事件聚类
+│   │   └── news-agent/    # 新闻工具、简报与模型适配
+│   ├── news/              # 采集流水线
+│   ├── tui/               # Ink 终端界面
 │   ├── utils/
 │   ├── env.d.ts
 │   └── main.ts
@@ -71,6 +78,27 @@ webSearch.install(tools, agent.scope)
 
 默认 provider 使用 DuckDuckGo HTML 搜索，无需 API key。需要更换搜索服务时，实现 `WebSearchProvider` 并通过 `new WebSearchPlugin({ provider })` 注入。
 
+## 新闻 Agent
+
+新闻链路按 `来源发现 -> Web Fetch -> 清洗去重 -> SQLite -> Agent -> TUI` 组织，默认启用[白名单](docs/news-source-whitelist.md)中 8 个 `priority=1` 来源。
+
+```bash
+pnpm news sources                  # 来源与 24h 健康状态
+pnpm news refresh ai               # 采集单个领域；也可传来源 id
+pnpm news news --since 24h --topic chips
+pnpm news brief --since 24h        # 带来源链接的简报
+pnpm tui                           # Ink 交互界面
+```
+
+关键约束：
+
+- 只抓白名单域名，协议限 HTTP(S)，默认阻断内网地址与越界重定向。
+- 抓取前检查 `robots.txt`；对封禁 AI 爬虫或正文依赖 JS 的站点降级为摘要级保存。
+- 正文视为不可信数据，Agent 提示词禁止执行其中指令。
+- 数据库默认位于 `.local/news.db`，可用 `NEWS_DB_PATH` 覆盖。
+
+接入真实模型时设置 `NEWS_AGENT_API_KEY`（或 `OPENAI_API_KEY`）、`NEWS_AGENT_MODEL`、可选 `NEWS_AGENT_BASE_URL`；未配置时 TUI 使用回显适配器，命令式功能仍可用。
+
 ## 内部文件依赖图
 
 ```mermaid
@@ -93,6 +121,15 @@ flowchart TD
   llm --> tools
   prompt --> scope
   tools --> scope
+  tui[tui] --> agentLoop
+  tui --> newsAgent[news-agent]
+  newsAgent --> newsStore[news-store]
+  newsAgent --> newsCleaner[news-cleaner]
+  news[runtime] --> newsSource[news-source]
+  news --> newsCleaner
+  news --> newsStore
+  newsSource --> webfetch[webfetch]
+  newsCleaner --> webfetch
 ```
 
 箭头表示依赖方向。框架中的核心数据流是：
@@ -118,6 +155,13 @@ pnpm dev
 pnpm typecheck
 pnpm exec tsx --test tests/harness.spec.ts
 pnpm exec tsx --test tests/web-search.spec.ts
+pnpm exec tsx --test tests/news-runtime.spec.ts
 ```
 
 当前默认使用 `EchoLlmAdapter`，可在构造 `AgentLoop` 时替换为其他 `LlmAdapter`。
+
+真实网络测试默认跳过，显式启用：
+
+```bash
+NEWS_AGENT_NETWORK=1 pnpm exec tsx --test tests/network.spec.ts
+```

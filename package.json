@@ -10,12 +10,29 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
+    "news": "tsx src/news-cli.ts",
+    "tui": "tsx src/tui/main.tsx",
     "test": "tsx --test tests/*.spec.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "20.19.9",
+    "@types/react": "^19.3.0",
     "tsx": "4.20.6",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "better-sqlite3": "^11.10.0",
+    "fast-xml-parser": "^5.12.1",
+    "ink": "^8.0.0",
+    "linkedom": "^0.18.15",
+    "react": "^19.3.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3"
+    ]
   }
 }

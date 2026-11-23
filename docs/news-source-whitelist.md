@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 已确定，待配置落地 |
+| 状态 | 已确定，priority=1 已配置启用 |
 | 版本 | v1.0 |
 | 验证日期 | 2026-11-23 |
 | 关联文档 | [news-agent-requirements.md](./news-agent-requirements.md) |
@@ -146,3 +146,20 @@
 - `summary-only` 来源只保留列表信息，Agent 回答时须引用链接，不能假装掌握全文。
 - 付费墙站点（WIRED、MIT Technology Review）即使能抓取，也必须校验正文长度与关键段落，避免把订阅提示当成正文。
 - 来源清单需要定期巡检：站点改版、`robots.txt` 调整、Feed 停更都会改变可用性，应由来源健康检查自动暴露。
+
+## 8. 配置落地
+
+白名单已写入 [`src/plugin/news-source/whitelist.ts`](../src/plugin/news-source/whitelist.ts)，20 个来源全部注册，`priority=1` 的 8 个来源默认启用。
+
+| 领域 | 启用来源 |
+| --- | --- |
+| AI | `openai-news`、`anthropic-news`、`google-ai-blog`、`qbitai` |
+| 科技 | `the-verge`、`techcrunch` |
+| 金融 | `cnbc-top`、`wscn` |
+
+实现中补充的两个来源级配置：
+
+- `pathPrefix` 与 `excludePaths`：用于 sitemap 类来源，`anthropic-news` 只保留 `/news/` 下条目并排除 `/news/announcements` 分类页；`openai-news` 排除 `/business/learn/` 演示页。
+- Sitemap 的 `lastmod` 只作为增量游标，不作为发布时间；发布时间以详情页元数据为准，缺失时标记 `publishedAtUnknown`。
+
+2026-11-23 用真实网络执行 `pnpm news refresh`，8 个来源全部完成采集，共写入 138 篇；其中两个全文来源出现少量单篇超时，已记录到 `fetch_records` 并在下一轮增量重试。

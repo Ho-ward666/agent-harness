@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 路线已确认，待实现 |
-| 版本 | v0.2 |
+| 状态 | 阶段 0-4 已实现，待验收 |
+| 版本 | v0.3 |
 | 更新日期 | 2026-11-23 |
 | 基础框架 | Agent Harness |
 
@@ -466,3 +466,28 @@ MVP 完成时必须满足：
 | `core/tools` | 注册新闻查询、抓取、清洗和简报工具 |
 | `core/scope` | 按 Agent 隔离工具和提示词 |
 | `plugin/web-search` | MVP 保留，不接入主流程 |
+
+## 16. 实现映射
+
+| 需求 | 实现位置 |
+| --- | --- |
+| FR-01、FR-02 | `src/plugin/news-source/`：白名单、RSS/Atom、Sitemap、JSON、HTML 发现 |
+| FR-03 | `src/plugin/webfetch/`：协议与内网拦截、重定向校验、robots、体积上限、缓存 |
+| FR-04、FR-05 | `src/plugin/news-cleaner/`：Readability 提取、URL/时间/标题规范化、质量标记、内容指纹 |
+| FR-06、FR-07 | `src/plugin/news-store/`：SQLite schema、幂等写入、查询、来源健康、事件聚类 |
+| FR-08、FR-09 | `src/plugin/news-agent/`：六个工具、研究员提示词、确定性简报、OpenAI 兼容适配器 |
+| FR-10 | `src/tui/`：Ink 界面、命令解析、任务取消、来源与进度展示 |
+| 采集编排 | `src/news/runtime.ts`：发现 -> 抓取 -> 清洗 -> 去重 -> 落库，含增量游标与重试 |
+
+阶段 5（可选搜索与评估）未实现，`web-search` 插件保持独立，不进入新闻主流程。
+
+运行方式：
+
+```bash
+pnpm news refresh        # 增量采集启用来源
+pnpm news news --since 24h
+pnpm news brief --since 24h
+pnpm tui
+```
+
+离线测试覆盖抓取守卫、发现解析、清洗、存储、去重、聚类、Agent 工具与 TUI 命令；真实网络测试通过 `NEWS_AGENT_NETWORK=1` 显式运行。

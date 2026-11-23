@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>The Verge</title>
+  <link href="https://www.theverge.com/"/>
+  <entry>
+    <title>Major platform outage hits cloud customers</title>
+    <link rel="alternate" href="https://www.theverge.com/tech/1039851/major-tech-outages"/>
+    <id>tag:theverge.com,2026:1039851</id>
+    <published>2026-11-22T17:48:02-05:00</published>
+    <updated>2026-11-22T18:10:00-05:00</updated>
+    <summary>Cloud regions went dark for several hours.</summary>
+  </entry>
+</feed>

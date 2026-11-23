@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>OpenAI News</title>
+    <link>https://openai.com/news/</link>
+    <item>
+      <title><![CDATA[Introducing a faster reasoning model]]></title>
+      <link>https://openai.com/index/faster-reasoning?utm_source=rss&amp;utm_medium=feed</link>
+      <guid isPermaLink="true">https://openai.com/index/faster-reasoning</guid>
+      <description><![CDATA[<p>A new model with lower latency.</p>]]></description>
+      <category>Product</category>
+      <pubDate>Sun, 22 Nov 2026 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Safety update for enterprise customers</title>
+      <link>https://openai.com/index/safety-update</link>
+      <guid>openai-safety-2026</guid>
+      <description>New controls for enterprise deployments.</description>
+      <pubDate>Sat, 21 Nov 2026 09:30:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
