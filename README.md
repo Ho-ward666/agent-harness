@@ -106,6 +106,7 @@ followup -> turn/start -> system/message -> user/message -> step/start
 
 ## 文档
 
+- [权威新闻 Agent 与个性化 TUI 需求文档](docs/news-agent-requirements.md)
 - [架构说明](docs/architecture.md)
 - [Cordis 实战：高并发持续爬取 Agent](docs/cordis-tutorial.md)
 

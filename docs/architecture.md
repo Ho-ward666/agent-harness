@@ -35,4 +35,5 @@
 
 ## 延伸阅读
 
+- [权威新闻 Agent 与个性化 TUI 需求文档](news-agent-requirements.md)：定义新闻采集、清洗、存储、Agent 工具和 TUI 的实施范围与阶段计划。
 - [Cordis 实战：高并发持续爬取 Agent](cordis-tutorial.md)：以 URL 前沿、固定并发抓取、类型化事件和 effect 生命周期为例，说明如何用 Cordis 组合持续运行的采集 Agent。
