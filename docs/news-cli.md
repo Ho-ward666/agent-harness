@@ -19,6 +19,21 @@
 
 除 `refresh` 外，其余命令只读已采集的数据；没有刷新过就没有结果。
 
+### 1.1 需要按顺序执行吗
+
+不需要。命令之间只有一条硬依赖：
+
+```text
+refresh ──写入──> SQLite ──读取──> news / brief / tui
+```
+
+- `refresh` 至少成功执行一次，`news`、`brief`、`tui` 才有数据可读；
+- `sources` 随时可看，不依赖也不产生新闻数据；
+- `news`、`brief`、`tui` 之间没有先后关系，可以按需单独使用；
+- `tui` 内部的 `/refresh`、`/news`、`/brief` 与命令行等价，可以完全替代上面几条命令。
+
+日常只需要两步：先 `pnpm news refresh` 拉新，再用 `pnpm news brief` 或 `pnpm tui` 阅读。
+
 ## 2. 数据从哪里来
 
 ```text
