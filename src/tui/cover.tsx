@@ -47,8 +47,9 @@ export function Cover({ sources, articles, model }: CoverProps) {
           <Text>{`${sources} 个来源已启用`}</Text>
           <Text dimColor>{`近 24 小时 ${articles} 篇`}</Text>
           <Text color={model.configured ? '#7CC576' : undefined} dimColor={!model.configured}>
-            {model.configured ? `模型 ${model.name}` : '模型未配置，问答不可用'}
+            {`模型 ${model.name}`}
           </Text>
+          {model.configured ? null : <Text dimColor>填写 key 后启用问答</Text>}
         </Box>
         <Box marginTop={1} flexDirection="column">
           <Text color="#FFF0BF">按任意键进入</Text>

@@ -113,7 +113,7 @@ pnpm tui                           # Ink 交互界面
 - 正文视为不可信数据，Agent 提示词禁止执行其中指令。
 - 数据库默认位于 `.local/news.db`，可用 `NEWS_DB_PATH` 覆盖。
 
-接入真实模型时在 `.env` 中设置 `NEWS_AGENT_API_KEY`（或 `OPENAI_API_KEY`）、`NEWS_AGENT_MODEL`，需要兼容接口时再设 `NEWS_AGENT_BASE_URL`。`.env` 会在启动时自动加载；未配置时封面会提示“模型未配置”，命令式功能仍可用。各服务商的填法见[命令行手册的模型配置一节](docs/news-cli.md#81-配置模型让-tui-能对话)。
+接入真实模型时在 `.env` 中设置 `NEWS_AGENT_API_KEY`、`NEWS_AGENT_MODEL`，需要兼容接口时再设 `NEWS_AGENT_BASE_URL`；同时支持 OpenAI 协议与 Anthropic 兼容网关（可直接沿用 `ANTHROPIC_*` 变量）。`.env` 会在启动时自动加载；未配置时封面会提示填写 key，命令式功能仍可用。各服务商的填法见[命令行手册的模型配置一节](docs/news-cli.md#81-配置模型让-tui-能对话)。
 
 ## 内部文件依赖图
 

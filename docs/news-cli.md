@@ -252,13 +252,14 @@ pnpm tui
 | --- | --- | --- |
 | `NEWS_DB_PATH` | `.local/news.db` | SQLite 数据库路径 |
 | `NEWS_MAX_ITEMS` | `20` | 每个来源单轮最多处理的文章数 |
-| `NEWS_AGENT_API_KEY` / `OPENAI_API_KEY` | 无 | 模型密钥；未设置时使用回显适配器 |
-| `NEWS_AGENT_MODEL` / `OPENAI_MODEL` | `gpt-4.1-mini` | 模型名称 |
-| `NEWS_AGENT_BASE_URL` / `OPENAI_BASE_URL` | OpenAI 官方地址 | 兼容接口地址 |
+| `NEWS_AGENT_PROVIDER` | 自动判断 | `openai` 或 `anthropic` |
+| `NEWS_AGENT_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_AUTH_TOKEN` | 无 | 模型密钥；未设置时使用回显适配器 |
+| `NEWS_AGENT_MODEL` / `OPENAI_MODEL` / `ANTHROPIC_MODEL` | 随 provider | 模型名称 |
+| `NEWS_AGENT_BASE_URL` / `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | 随 provider | 兼容接口根地址 |
 
 ### 8.1 配置模型，让 TUI 能对话
 
-命令式功能（刷新、查询、简报）不需要模型；只有 TUI 里直接输入自然语言才需要。配置分三步：
+命令式功能（刷新、查询、简报）不需要模型；只有 TUI 里直接输入自然语言才需要。支持 OpenAI 协议和 Anthropic 协议两类接口，配置分三步：
 
 1. 在项目根目录编辑 `.env`（不存在就从 `.env.example` 复制一份）；
 2. 填写 key、模型，必要时填写兼容接口地址；
@@ -270,6 +271,18 @@ NEWS_AGENT_API_KEY=sk-...
 NEWS_AGENT_MODEL=gpt-4.1-mini
 # NEWS_AGENT_BASE_URL=https://api.deepseek.com/v1
 ```
+
+Anthropic 兼容网关（Claude Code 风格的 `ANTHROPIC_*` 配置可以直接沿用）：
+
+```bash
+# .env
+NEWS_AGENT_PROVIDER=anthropic
+NEWS_AGENT_BASE_URL=http://your-gateway:3000
+NEWS_AGENT_MODEL=glm-5.3-flash
+NEWS_AGENT_API_KEY=...
+```
+
+也可以不写 `NEWS_AGENT_*`，直接使用 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`；检测到任一 `ANTHROPIC_*` 就会走 Anthropic 协议。显式的 `NEWS_AGENT_PROVIDER` 优先级最高。
 
 `.env` 会在启动时自动加载；进程环境变量优先于文件，因此临时覆盖可以直接写在命令前：
 
@@ -290,7 +303,8 @@ NEWS_AGENT_MODEL=deepseek-chat pnpm tui
 注意事项：
 
 - 模型必须支持函数调用（tool calling），否则只能聊天，无法查询新闻库；
-- `NEWS_AGENT_BASE_URL` 要写到版本路径（如 `/v1`），适配器会自行追加 `/chat/completions`；
+- OpenAI 协议的 base URL 要写到版本路径（如 `/v1`），适配器追加 `/chat/completions`；
+- Anthropic 协议的 base URL 只写到网关根地址，适配器追加 `/v1/messages`；鉴权会同时携带 `Authorization: Bearer` 与 `x-api-key`，兼容两种网关实现；
 - 修改 `.env` 后需要重启 TUI。
 
 配置正确时，直接输入“今天有哪些 AI 新闻”即可；Agent 会调用 `query_news`、`summarize_news` 等工具，并按来源链接回答。
@@ -299,9 +313,9 @@ NEWS_AGENT_MODEL=deepseek-chat pnpm tui
 
 | 现象 | 原因 |
 | --- | --- |
-| 封面显示“模型未配置” | key 为空，或修改后没有重启 |
+| 封面显示“填写 key 后启用问答” | key 为空，或修改后没有重启 |
 | `401` | key 无效或没有权限 |
-| `404` | base URL 少了 `/v1`，或误填了完整 `/chat/completions` |
+| `404` | base URL 路径不对：OpenAI 少了 `/v1`，或 Anthropic 误填了完整 `/v1/messages` |
 | `400 ... tools` | 所选模型不支持函数调用 |
 | 请求超时 | 网络不可达，或需要设置代理 |
 

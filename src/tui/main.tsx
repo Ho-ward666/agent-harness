@@ -81,7 +81,7 @@ const instance = render(
     runtime={runtime}
     askAgent={askAgent}
     cancelAgent={() => { void resetAgent() }}
-    model={{ configured: Boolean(model.apiKey), name: model.model }}
+    model={{ configured: Boolean(model.apiKey), name: `${model.model} · ${model.provider}` }}
   />,
 )
 

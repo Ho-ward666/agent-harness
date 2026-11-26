@@ -1,5 +1,4 @@
 import type { LlmAdapter, LlmRequest, LlmResponse } from '../../core/llm/index.js'
-import { EchoLlmAdapter } from '../../core/llm/index.js'
 import type { ToolSchema } from '../../core/tools/index.js'
 
 export interface OpenAiLlmOptions {
@@ -8,12 +7,6 @@ export interface OpenAiLlmOptions {
   readonly baseUrl?: string
   readonly temperature?: number
   readonly fetchImpl?: typeof fetch
-}
-
-export interface ModelConfig {
-  readonly apiKey?: string
-  readonly model: string
-  readonly baseUrl?: string
 }
 
 interface ChatMessage {
@@ -101,29 +94,6 @@ export class OpenAiLlmAdapter implements LlmAdapter {
   private baseUrl(): string {
     const base = this.options.baseUrl ?? 'https://api.openai.com/v1'
     return base.replace(/\/+$/, '')
-  }
-}
-
-export function createNewsLlm(): LlmAdapter {
-  const config = resolveModelConfig()
-  if (!config.apiKey) return new EchoLlmAdapter()
-
-  return new OpenAiLlmAdapter({
-    apiKey: config.apiKey,
-    model: config.model,
-    ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
-  })
-}
-
-export function resolveModelConfig(): ModelConfig {
-  return {
-    ...(process.env.NEWS_AGENT_API_KEY ?? process.env.OPENAI_API_KEY
-      ? { apiKey: process.env.NEWS_AGENT_API_KEY ?? process.env.OPENAI_API_KEY }
-      : {}),
-    model: process.env.NEWS_AGENT_MODEL ?? process.env.OPENAI_MODEL ?? 'gpt-4.1-mini',
-    ...(process.env.NEWS_AGENT_BASE_URL ?? process.env.OPENAI_BASE_URL
-      ? { baseUrl: process.env.NEWS_AGENT_BASE_URL ?? process.env.OPENAI_BASE_URL }
-      : {}),
   }
 }
 
