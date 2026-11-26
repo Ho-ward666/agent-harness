@@ -490,4 +490,6 @@ pnpm news brief --since 24h
 pnpm tui
 ```
 
+各命令的参数、输出和排查方式见[新闻命令行手册](news-cli.md)。
+
 离线测试覆盖抓取守卫、发现解析、清洗、存储、去重、聚类、Agent 工具与 TUI 命令；真实网络测试通过 `NEWS_AGENT_NETWORK=1` 显式运行。

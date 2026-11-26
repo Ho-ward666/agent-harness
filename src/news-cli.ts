@@ -5,7 +5,7 @@ import type { NewsField } from './plugin/news-source/index.js'
 import { NewsRuntime } from './news/runtime.js'
 
 const DEFAULT_DB = '.local/news.db'
-const MAX_ITEMS = Number(process.env.NEWS_MAX_ITEMS ?? 20)
+const MAX_ITEMS = Math.max(1, Number(process.env.NEWS_MAX_ITEMS) || 20)
 
 mkdirSync('.local', { recursive: true })
 const controller = new AbortController()
@@ -69,6 +69,9 @@ try {
       usage()
       process.exitCode = 1
   }
+} catch (error) {
+  console.error(`错误：${error instanceof Error ? error.message : String(error)}`)
+  process.exitCode = 1
 } finally {
   runtime.close()
 }

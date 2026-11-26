@@ -92,6 +92,16 @@ pnpm tui                           # Ink 交互界面
 
 首次全量采集需要逐个抓取详情页，可能持续一到几分钟；`NEWS_MAX_ITEMS=5 pnpm news refresh ai` 可限制每个来源的条数，便于快速验证。
 
+| 命令 | 说明 |
+| --- | --- |
+| `pnpm news sources` | 来源清单、保存策略与近 24 小时健康度 |
+| `pnpm news refresh [领域/来源 id]` | 增量采集，参数可省略 |
+| `pnpm news news` | 按时间、领域、主题、关键词查询已入库新闻 |
+| `pnpm news brief` | 合并同一事件并生成带链接的简报 |
+| `pnpm tui` | 交互式浏览、刷新与追问 |
+
+完整参数、输出含义与常见问题见[命令行手册](docs/news-cli.md)。
+
 关键约束：
 
 - 只抓白名单域名，协议限 HTTP(S)，默认阻断内网地址与越界重定向。
