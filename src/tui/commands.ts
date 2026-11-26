@@ -4,6 +4,7 @@ export type TuiCommand =
   | { readonly kind: 'help' }
   | { readonly kind: 'cover' }
   | { readonly kind: 'home' }
+  | { readonly kind: 'model'; readonly name?: string }
   | { readonly kind: 'quit' }
   | { readonly kind: 'sources' }
   | { readonly kind: 'news'; readonly sinceHours?: number; readonly topic?: string }
@@ -30,6 +31,8 @@ export function parseCommand(line: string): TuiCommand {
       return { kind: 'cover' }
     case '/home':
       return { kind: 'home' }
+    case '/model':
+      return { kind: 'model', ...(first ? { name: first } : {}) }
     case '/quit':
       return { kind: 'quit' }
     case '/sources':

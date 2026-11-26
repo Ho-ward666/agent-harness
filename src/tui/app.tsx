@@ -13,7 +13,13 @@ export interface AppProps {
   readonly runtime: NewsRuntime
   readonly askAgent: (question: string, onUpdate: (text: string) => void) => Promise<string>
   readonly cancelAgent: () => void
-  readonly model: { readonly configured: boolean; readonly name: string }
+  readonly model: {
+    readonly configured: boolean
+    readonly name: string
+    readonly provider: string
+    readonly choices: readonly string[]
+  }
+  readonly switchModel: (name: string) => { readonly ok: boolean; readonly error?: string }
 }
 
 interface Entry {
@@ -26,7 +32,7 @@ const MAX_ENTRIES = 30
 const LIST_ROWS = 8
 const PLACEHOLDER = '输入问题，或输入 / 查看命令'
 
-export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
+export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppProps) {
   const { exit } = useApp()
   const { stdout } = useStdout()
   const columns = stdout?.columns ?? 80
@@ -41,6 +47,7 @@ export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState<string | undefined>()
   const [cursorOn, setCursorOn] = useState(true)
+  const [modelName, setModelName] = useState(model.name)
   const controller = useRef<AbortController | undefined>(undefined)
   const counter = useRef(0)
 
@@ -153,6 +160,29 @@ export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
         setDetail(undefined)
         setView('home')
         return
+      case 'model': {
+        enterChat()
+        if (!command.name) {
+          push('system', [
+            '可用模型：',
+            ...model.choices.map((choice) => `${choice === modelName ? '●' : '○'} ${choice}`),
+            '用法：/model <名称>',
+          ].join('\n'))
+          return
+        }
+        if (!model.configured) {
+          push('system', '未配置模型 key，无法切换。')
+          return
+        }
+        const switched = switchModel(command.name)
+        if (switched.ok) {
+          setModelName(command.name)
+          push('system', `已切换模型：${command.name}`)
+        } else {
+          push('system', `切换失败：${switched.error ?? '未知错误'}`)
+        }
+        return
+      }
       case 'help':
         enterChat()
         push('system', HELP)
@@ -264,7 +294,9 @@ export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
             <Box marginTop={1} flexDirection="column">
               <Text color="#7CC576">{`● 已启用 ${enabled} 个来源 · 近 24 小时 ${recent} 篇`}</Text>
               <Text color={model.configured ? '#7CC576' : undefined} dimColor={!model.configured}>
-                {model.configured ? `● 模型 ${model.name}` : '○ 模型未配置，填写 key 后启用问答'}
+                {model.configured
+                  ? `● 模型 ${modelName} · ${model.provider}`
+                  : '○ 模型未配置，填写 key 后启用问答'}
               </Text>
             </Box>
             <Text dimColor>{`~/agent-harness · 累计 ${total} 篇`}</Text>
@@ -272,7 +304,7 @@ export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
         ) : rows >= 14 ? (
           <Box marginTop={1} flexShrink={0}>
             <Text color="#7CC576">
-              {`● ${enabled} 个来源 · 近 24 小时 ${recent} 篇 · ${model.name}`}
+              {`● ${enabled} 个来源 · 近 24 小时 ${recent} 篇 · ${modelName}`}
             </Text>
           </Box>
         ) : null}
@@ -372,6 +404,7 @@ const HELP = `命令：
 /sources                             来源健康状态
 /refresh [ai|tech|finance|<id>]      增量采集
 /open <序号>                         查看文章详情
+/model [名称]                        查看或切换模型
 /home                                返回欢迎页（/cover 同义）
 /cancel                              取消当前任务
 /quit                                退出

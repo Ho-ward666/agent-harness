@@ -34,3 +34,19 @@ export class EchoLlmAdapter implements LlmAdapter {
     return { text: `echo: ${latest?.content ?? ''}` }
   }
 }
+
+/**
+ * Stable adapter identity for callers that need to swap the underlying model
+ * between turns, for example a `/model` command in a TUI.
+ */
+export class SwitchableLlmAdapter implements LlmAdapter {
+  constructor(private current: LlmAdapter) {}
+
+  complete(request: LlmRequest): LlmResponse | Promise<LlmResponse> {
+    return this.current.complete(request)
+  }
+
+  set(adapter: LlmAdapter): void {
+    this.current = adapter
+  }
+}

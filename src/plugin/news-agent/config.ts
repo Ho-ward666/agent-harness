@@ -35,22 +35,37 @@ export function resolveModelConfig(): ModelConfig {
   }
 }
 
-export function createNewsLlm(): LlmAdapter {
+export function createNewsLlm(overrides: { readonly model?: string } = {}): LlmAdapter {
   const config = resolveModelConfig()
   if (!config.apiKey) return new EchoLlmAdapter()
+  const model = overrides.model ?? config.model
 
   if (config.provider === 'anthropic') {
     return new AnthropicLlmAdapter({
       apiKey: config.apiKey,
-      model: config.model,
+      model,
       ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
     })
   }
   return new OpenAiLlmAdapter({
     apiKey: config.apiKey,
-    model: config.model,
+    model,
     ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
   })
+}
+
+/**
+ * Models offered by `/model`. `NEWS_AGENT_MODELS` is a comma separated list;
+ * the configured default is always included and listed first.
+ */
+export function resolveModelChoices(): string[] {
+  const current = resolveModelConfig().model
+  const configured = (process.env.NEWS_AGENT_MODELS ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0)
+
+  return [...new Set([current, ...configured])]
 }
 
 function providerOf(): ModelProvider {

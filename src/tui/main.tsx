@@ -4,11 +4,17 @@ import React from 'react'
 import { AgentLoop } from '../core/agent-loop/index.js'
 import { AgentRegistry } from '../core/agent/index.js'
 import type { AgentHandle } from '../core/agent/index.js'
+import { SwitchableLlmAdapter } from '../core/llm/index.js'
 import { SessionStore } from '../core/session/index.js'
 import { SystemPrompt } from '../core/system-prompt/index.js'
 import { ToolRegistry } from '../core/tools/index.js'
 import { NewsRuntime } from '../news/runtime.js'
-import { NewsAgentPlugin, createNewsLlm, resolveModelConfig } from '../plugin/news-agent/index.js'
+import {
+  NewsAgentPlugin,
+  createNewsLlm,
+  resolveModelChoices,
+  resolveModelConfig,
+} from '../plugin/news-agent/index.js'
 import { loadDotEnv } from '../utils/env.js'
 import { App } from './app.js'
 
@@ -23,6 +29,8 @@ const systemPrompt = new SystemPrompt()
 const tools = new ToolRegistry()
 const plugin = new NewsAgentPlugin({ runtime })
 const model = resolveModelConfig()
+const modelChoices = resolveModelChoices()
+const llm = new SwitchableLlmAdapter(createNewsLlm())
 
 systemPrompt.section({
   name: 'identity',
@@ -31,7 +39,7 @@ systemPrompt.section({
 })
 
 const loop = new AgentLoop(sessions, {
-  llm: createNewsLlm(),
+  llm,
   systemPrompt,
   tools,
   maxSteps: 6,
@@ -76,12 +84,28 @@ async function resetAgent(): Promise<void> {
   handle = await createAgent()
 }
 
+function switchModel(name: string): { readonly ok: boolean; readonly error?: string } {
+  if (!model.apiKey) return { ok: false, error: '未配置模型 key' }
+  try {
+    llm.set(createNewsLlm({ model: name }))
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 const instance = render(
   <App
     runtime={runtime}
     askAgent={askAgent}
     cancelAgent={() => { void resetAgent() }}
-    model={{ configured: Boolean(model.apiKey), name: `${model.model} · ${model.provider}` }}
+    model={{
+      configured: Boolean(model.apiKey),
+      name: model.model,
+      provider: model.provider,
+      choices: modelChoices,
+    }}
+    switchModel={switchModel}
   />,
 )
 

@@ -236,6 +236,7 @@ pnpm tui
 | --- | --- |
 | `/home` | 返回欢迎页（`/cover` 同义） |
 | `/cover` | 重新显示封面 |
+| `/model [名称]` | 查看可选模型，或切换到指定模型 |
 | `/sources` | 来源健康状态 |
 | `/refresh [ai\|tech\|finance\|<id>]` | 增量采集 |
 | `/news [--since 24h] [--topic chips]` | 重新加载新闻列表 |
@@ -256,6 +257,7 @@ pnpm tui
 | `NEWS_AGENT_PROVIDER` | 自动判断 | `openai` 或 `anthropic` |
 | `NEWS_AGENT_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_AUTH_TOKEN` | 无 | 模型密钥；未设置时使用回显适配器 |
 | `NEWS_AGENT_MODEL` / `OPENAI_MODEL` / `ANTHROPIC_MODEL` | 随 provider | 模型名称 |
+| `NEWS_AGENT_MODELS` | 仅当前模型 | `/model` 可切换的模型列表，逗号分隔 |
 | `NEWS_AGENT_BASE_URL` / `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | 随 provider | 兼容接口根地址 |
 
 ### 8.1 配置模型，让 TUI 能对话
@@ -284,6 +286,21 @@ NEWS_AGENT_API_KEY=...
 ```
 
 也可以不写 `NEWS_AGENT_*`，直接使用 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`；检测到任一 `ANTHROPIC_*` 就会走 Anthropic 协议。显式的 `NEWS_AGENT_PROVIDER` 优先级最高。
+
+配置多个模型后可以在 TUI 里随时切换，无需重启：
+
+```bash
+# .env
+NEWS_AGENT_MODEL=glm-5.3-flash
+NEWS_AGENT_MODELS=glm-5.3-flash,glm-5.3,deepseek-v4.1-flash,deepseek-v4-pro
+```
+
+```text
+/model                 # 列出可选模型，● 表示当前模型
+/model deepseek-v4-pro # 立即切换，当前会话继续使用
+```
+
+切换只影响后续请求，已有对话记录保留。`/model` 也接受列表之外的名称，是否可用由网关决定。
 
 `.env` 会在启动时自动加载；进程环境变量优先于文件，因此临时覆盖可以直接写在命令前：
 
