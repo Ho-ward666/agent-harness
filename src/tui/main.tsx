@@ -8,9 +8,11 @@ import { SessionStore } from '../core/session/index.js'
 import { SystemPrompt } from '../core/system-prompt/index.js'
 import { ToolRegistry } from '../core/tools/index.js'
 import { NewsRuntime } from '../news/runtime.js'
-import { NewsAgentPlugin, createNewsLlm } from '../plugin/news-agent/index.js'
+import { NewsAgentPlugin, createNewsLlm, resolveModelConfig } from '../plugin/news-agent/index.js'
+import { loadDotEnv } from '../utils/env.js'
 import { App } from './app.js'
 
+loadDotEnv()
 mkdirSync('.local', { recursive: true })
 
 const runtime = new NewsRuntime({
@@ -20,6 +22,7 @@ const sessions = new SessionStore()
 const systemPrompt = new SystemPrompt()
 const tools = new ToolRegistry()
 const plugin = new NewsAgentPlugin({ runtime })
+const model = resolveModelConfig()
 
 systemPrompt.section({
   name: 'identity',
@@ -78,6 +81,7 @@ const instance = render(
     runtime={runtime}
     askAgent={askAgent}
     cancelAgent={() => { void resetAgent() }}
+    model={{ configured: Boolean(model.apiKey), name: model.model }}
   />,
 )
 

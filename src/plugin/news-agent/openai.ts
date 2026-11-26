@@ -10,6 +10,12 @@ export interface OpenAiLlmOptions {
   readonly fetchImpl?: typeof fetch
 }
 
+export interface ModelConfig {
+  readonly apiKey?: string
+  readonly model: string
+  readonly baseUrl?: string
+}
+
 interface ChatMessage {
   readonly role: 'system' | 'user' | 'assistant'
   readonly content: string
@@ -99,16 +105,26 @@ export class OpenAiLlmAdapter implements LlmAdapter {
 }
 
 export function createNewsLlm(): LlmAdapter {
-  const apiKey = process.env.NEWS_AGENT_API_KEY ?? process.env.OPENAI_API_KEY
-  if (!apiKey) return new EchoLlmAdapter()
+  const config = resolveModelConfig()
+  if (!config.apiKey) return new EchoLlmAdapter()
 
   return new OpenAiLlmAdapter({
-    apiKey,
+    apiKey: config.apiKey,
+    model: config.model,
+    ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
+  })
+}
+
+export function resolveModelConfig(): ModelConfig {
+  return {
+    ...(process.env.NEWS_AGENT_API_KEY ?? process.env.OPENAI_API_KEY
+      ? { apiKey: process.env.NEWS_AGENT_API_KEY ?? process.env.OPENAI_API_KEY }
+      : {}),
     model: process.env.NEWS_AGENT_MODEL ?? process.env.OPENAI_MODEL ?? 'gpt-4.1-mini',
     ...(process.env.NEWS_AGENT_BASE_URL ?? process.env.OPENAI_BASE_URL
       ? { baseUrl: process.env.NEWS_AGENT_BASE_URL ?? process.env.OPENAI_BASE_URL }
       : {}),
-  })
+  }
 }
 
 function toFunctionTool(tool: ToolSchema) {

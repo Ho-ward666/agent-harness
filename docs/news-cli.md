@@ -256,6 +256,55 @@ pnpm tui
 | `NEWS_AGENT_MODEL` / `OPENAI_MODEL` | `gpt-4.1-mini` | 模型名称 |
 | `NEWS_AGENT_BASE_URL` / `OPENAI_BASE_URL` | OpenAI 官方地址 | 兼容接口地址 |
 
+### 8.1 配置模型，让 TUI 能对话
+
+命令式功能（刷新、查询、简报）不需要模型；只有 TUI 里直接输入自然语言才需要。配置分三步：
+
+1. 在项目根目录编辑 `.env`（不存在就从 `.env.example` 复制一份）；
+2. 填写 key、模型，必要时填写兼容接口地址；
+3. 重新执行 `pnpm tui`，封面上显示“模型 xxx”即生效。
+
+```bash
+# .env
+NEWS_AGENT_API_KEY=sk-...
+NEWS_AGENT_MODEL=gpt-4.1-mini
+# NEWS_AGENT_BASE_URL=https://api.deepseek.com/v1
+```
+
+`.env` 会在启动时自动加载；进程环境变量优先于文件，因此临时覆盖可以直接写在命令前：
+
+```bash
+NEWS_AGENT_MODEL=deepseek-chat pnpm tui
+```
+
+常见 OpenAI 兼容服务：
+
+| 服务 | `NEWS_AGENT_BASE_URL` | 模型示例 |
+| --- | --- | --- |
+| OpenAI | 不填，默认 `https://api.openai.com/v1` | `gpt-4.1-mini` |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| 阿里云百炼 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
+| 月之暗面 Kimi | `https://api.moonshot.cn/v1` | 按厂商文档填写 |
+| 本地 Ollama | `http://127.0.0.1:11434/v1` | `qwen2.5:7b`，key 任填 |
+
+注意事项：
+
+- 模型必须支持函数调用（tool calling），否则只能聊天，无法查询新闻库；
+- `NEWS_AGENT_BASE_URL` 要写到版本路径（如 `/v1`），适配器会自行追加 `/chat/completions`；
+- 修改 `.env` 后需要重启 TUI。
+
+配置正确时，直接输入“今天有哪些 AI 新闻”即可；Agent 会调用 `query_news`、`summarize_news` 等工具，并按来源链接回答。
+
+常见报错：
+
+| 现象 | 原因 |
+| --- | --- |
+| 封面显示“模型未配置” | key 为空，或修改后没有重启 |
+| `401` | key 无效或没有权限 |
+| `404` | base URL 少了 `/v1`，或误填了完整 `/chat/completions` |
+| `400 ... tools` | 所选模型不支持函数调用 |
+| 请求超时 | 网络不可达，或需要设置代理 |
+
 ## 9. 典型流程
 
 首次使用：

@@ -11,12 +11,13 @@ export interface AppProps {
   readonly runtime: NewsRuntime
   readonly askAgent: (question: string, onUpdate: (text: string) => void) => Promise<string>
   readonly cancelAgent: () => void
+  readonly model: { readonly configured: boolean; readonly name: string }
 }
 
 const VISIBLE_ROWS = 8
 const MAX_LOG = 6
 
-export function App({ runtime, askAgent, cancelAgent }: AppProps) {
+export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
   const { exit } = useApp()
   const [articles, setArticles] = useState<StoredArticle[]>([])
   const [selected, setSelected] = useState(0)
@@ -99,6 +100,10 @@ export function App({ runtime, askAgent, cancelAgent }: AppProps) {
     const command = parseCommand(line)
 
     if (command.kind === 'ask') {
+      if (!model.configured) {
+        pushLog('未配置模型：在 .env 设置 NEWS_AGENT_API_KEY 后重启 TUI。')
+        return
+      }
       setBusy('Agent 分析中')
       try {
         const answer = await askAgent(command.text, (text) => setDetail(text))
@@ -186,7 +191,9 @@ export function App({ runtime, askAgent, cancelAgent }: AppProps) {
   const enabledCount = health.filter((item) => item.source.enabled).length
   const recentCount = runtime.store.countArticles(Date.now() - 86_400_000)
 
-  if (showCover) return <Cover sources={enabledCount} articles={recentCount} />
+  if (showCover) {
+    return <Cover sources={enabledCount} articles={recentCount} model={model} />
+  }
 
   return (
     <Box flexDirection="column" paddingX={1}>

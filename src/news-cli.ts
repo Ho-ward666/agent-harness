@@ -3,6 +3,9 @@ import { buildBriefing } from './plugin/news-agent/index.js'
 import { formatTime } from './plugin/news-agent/briefing.js'
 import type { NewsField } from './plugin/news-source/index.js'
 import { NewsRuntime } from './news/runtime.js'
+import { loadDotEnv } from './utils/env.js'
+
+loadDotEnv()
 
 const DEFAULT_DB = '.local/news.db'
 const MAX_ITEMS = Math.max(1, Number(process.env.NEWS_MAX_ITEMS) || 20)

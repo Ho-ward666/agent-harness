@@ -5,9 +5,10 @@ import { COVER_PIXELS, COVER_WIDTH, pixelRuns } from './cover-art.js'
 export interface CoverProps {
   readonly sources: number
   readonly articles: number
+  readonly model: { readonly configured: boolean; readonly name: string }
 }
 
-export function Cover({ sources, articles }: CoverProps) {
+export function Cover({ sources, articles, model }: CoverProps) {
   const rows = []
   for (let y = 0; y < COVER_PIXELS.length; y += 2) {
     const top = COVER_PIXELS[y] ?? ''
@@ -45,6 +46,9 @@ export function Cover({ sources, articles }: CoverProps) {
         <Box marginTop={1} flexDirection="column">
           <Text>{`${sources} 个来源已启用`}</Text>
           <Text dimColor>{`近 24 小时 ${articles} 篇`}</Text>
+          <Text color={model.configured ? '#7CC576' : undefined} dimColor={!model.configured}>
+            {model.configured ? `模型 ${model.name}` : '模型未配置，问答不可用'}
+          </Text>
         </Box>
         <Box marginTop={1} flexDirection="column">
           <Text color="#FFF0BF">按任意键进入</Text>
