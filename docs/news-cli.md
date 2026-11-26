@@ -223,6 +223,8 @@ pnpm news brief --topic rates --limit 10
 pnpm tui
 ```
 
+启动时先显示封面：左侧是思考中的像素形象，右侧是已启用来源数、近 24 小时文章数和操作提示。按任意键进入主界面，之后可以随时用 `/cover` 重新打开。
+
 | 按键 | 行为 |
 | --- | --- |
 | `↑` / `↓` | 选择新闻 |
@@ -232,6 +234,7 @@ pnpm tui
 
 | TUI 命令 | 行为 |
 | --- | --- |
+| `/cover` | 重新显示封面 |
 | `/sources` | 来源健康状态 |
 | `/refresh [ai\|tech\|finance\|<id>]` | 增量采集 |
 | `/news [--since 24h] [--topic chips]` | 重新加载新闻列表 |

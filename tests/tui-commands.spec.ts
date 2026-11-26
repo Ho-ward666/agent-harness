@@ -4,6 +4,7 @@ import { parseCommand } from '../src/tui/commands.js'
 
 test('parseCommand maps TUI input to typed commands', () => {
   assert.deepEqual(parseCommand('/help'), { kind: 'help' })
+  assert.deepEqual(parseCommand('/cover'), { kind: 'cover' })
   assert.deepEqual(parseCommand('/sources'), { kind: 'sources' })
   assert.deepEqual(parseCommand('/news --since 48h --topic chips'), {
     kind: 'news',

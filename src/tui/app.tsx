@@ -5,6 +5,7 @@ import type { NewsRuntime } from '../news/runtime.js'
 import { buildBriefing, formatTime } from '../plugin/news-agent/index.js'
 import type { StoredArticle } from '../plugin/news-store/index.js'
 import { parseCommand } from './commands.js'
+import { Cover } from './cover.js'
 
 export interface AppProps {
   readonly runtime: NewsRuntime
@@ -23,6 +24,7 @@ export function App({ runtime, askAgent, cancelAgent }: AppProps) {
   const [log, setLog] = useState<string[]>(['就绪。输入 /help 查看命令。'])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState<string | undefined>()
+  const [showCover, setShowCover] = useState(true)
   const controller = useRef<AbortController | undefined>(undefined)
 
   const reload = (sinceHours = 24, topic?: string) => {
@@ -57,6 +59,10 @@ export function App({ runtime, askAgent, cancelAgent }: AppProps) {
       return
     }
     if (busy) return
+    if (showCover) {
+      setShowCover(false)
+      return
+    }
 
     if (key.upArrow) {
       setSelected((current) => Math.max(current - 1, 0))
@@ -109,6 +115,9 @@ export function App({ runtime, askAgent, cancelAgent }: AppProps) {
     switch (command.kind) {
       case 'help':
         setDetail(HELP)
+        return
+      case 'cover':
+        setShowCover(true)
         return
       case 'quit':
         exit()
@@ -175,12 +184,15 @@ export function App({ runtime, askAgent, cancelAgent }: AppProps) {
   const startIndex = visible.length > 0 ? articles.indexOf(visible[0]!) : 0
   const health = runtime.store.sourceHealth()
   const enabledCount = health.filter((item) => item.source.enabled).length
+  const recentCount = runtime.store.countArticles(Date.now() - 86_400_000)
+
+  if (showCover) return <Cover sources={enabledCount} articles={recentCount} />
 
   return (
     <Box flexDirection="column" paddingX={1}>
       <Text bold color="cyan">权威新闻 Agent</Text>
       <Text dimColor>
-        {`来源 ${enabledCount}/${health.length} 启用 · 近 24h ${runtime.store.countArticles(Date.now() - 86_400_000)} 篇 · ${busy ?? '空闲'}`}
+        {`来源 ${enabledCount}/${health.length} 启用 · 近 24h ${recentCount} 篇 · ${busy ?? '空闲'}`}
       </Text>
 
       <Box marginTop={1} flexDirection="column">
@@ -225,6 +237,7 @@ const HELP = `命令：
 /news               重新加载近 24 小时新闻
 /brief [ai|tech|finance]         生成带引用的简报
 /open <序号>        查看文章详情
+/cover              重新显示封面
 /cancel             取消当前任务
 /quit               退出
 直接输入问题会交给 Agent 分析。`

@@ -2,6 +2,7 @@ import type { NewsField } from '../plugin/news-source/index.js'
 
 export type TuiCommand =
   | { readonly kind: 'help' }
+  | { readonly kind: 'cover' }
   | { readonly kind: 'quit' }
   | { readonly kind: 'sources' }
   | { readonly kind: 'news'; readonly sinceHours?: number; readonly topic?: string }
@@ -24,6 +25,8 @@ export function parseCommand(line: string): TuiCommand {
   switch (name) {
     case '/help':
       return { kind: 'help' }
+    case '/cover':
+      return { kind: 'cover' }
     case '/quit':
       return { kind: 'quit' }
     case '/sources':
