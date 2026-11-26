@@ -1,11 +1,13 @@
-import { Box, Text, useApp, useInput } from 'ink'
-import React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { Box, Text, useApp, useInput, useStdout } from 'ink'
+import React, { useEffect, useRef, useState } from 'react'
 import type { NewsRuntime } from '../news/runtime.js'
 import { buildBriefing, formatTime } from '../plugin/news-agent/index.js'
 import type { StoredArticle } from '../plugin/news-store/index.js'
+import { BigText } from './big-text.js'
 import { parseCommand } from './commands.js'
-import { Cover } from './cover.js'
+import { COVER_PIXELS, resizePixels } from './cover-art.js'
+import { InputBox } from './input-box.js'
+import { PixelArt } from './pixel.js'
 
 export interface AppProps {
   readonly runtime: NewsRuntime
@@ -14,37 +16,61 @@ export interface AppProps {
   readonly model: { readonly configured: boolean; readonly name: string }
 }
 
-const VISIBLE_ROWS = 8
-const MAX_LOG = 6
+interface Entry {
+  readonly id: string
+  readonly role: 'user' | 'assistant' | 'system'
+  readonly text: string
+}
+
+const MAX_ENTRIES = 30
+const LIST_ROWS = 8
+const PLACEHOLDER = '输入问题，或输入 / 查看命令'
 
 export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
   const { exit } = useApp()
+  const { stdout } = useStdout()
+  const columns = stdout?.columns ?? 80
+  const rows = stdout?.rows ?? 24
+
+  const [view, setView] = useState<'home' | 'chat'>('home')
+  const [entries, setEntries] = useState<Entry[]>([])
   const [articles, setArticles] = useState<StoredArticle[]>([])
   const [selected, setSelected] = useState(0)
+  const [mode, setMode] = useState<'chat' | 'list'>('chat')
   const [detail, setDetail] = useState<string | undefined>()
-  const [log, setLog] = useState<string[]>(['就绪。输入 /help 查看命令。'])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState<string | undefined>()
-  const [showCover, setShowCover] = useState(true)
+  const [cursorOn, setCursorOn] = useState(true)
   const controller = useRef<AbortController | undefined>(undefined)
+  const counter = useRef(0)
 
-  const reload = (sinceHours = 24, topic?: string) => {
+  const push = (role: Entry['role'], text: string): string => {
+    const id = `entry-${counter.current++}`
+    setEntries((current) => [...current, { id, role, text }].slice(-MAX_ENTRIES))
+    return id
+  }
+
+  const update = (id: string, text: string) => {
+    setEntries((current) => current.map((entry) => entry.id === id ? { ...entry, text } : entry))
+  }
+
+  const reload = (sinceHours = 24): StoredArticle[] => {
     const rows = runtime.store.queryArticles({
       since: Date.now() - sinceHours * 60 * 60_000,
-      ...(topic ? { topic } : {}),
       limit: 50,
     })
     setArticles(rows)
-    setSelected((current) => Math.min(current, Math.max(rows.length - 1, 0)))
+    setSelected(0)
     return rows
-  }
-
-  const pushLog = (line: string) => {
-    setLog((current) => [...current, line].slice(-MAX_LOG))
   }
 
   useEffect(() => {
     reload()
+  }, [])
+
+  useEffect(() => {
+    const timer = setInterval(() => setCursorOn((current) => !current), 530)
+    return () => clearInterval(timer)
   }, [])
 
   useInput((value, key) => {
@@ -53,35 +79,33 @@ export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
         controller.current?.abort()
         cancelAgent()
         setBusy(undefined)
-        pushLog('已取消当前任务。')
+        push('system', '已取消当前任务。')
       } else {
         exit()
       }
       return
     }
     if (busy) return
-    if (showCover) {
-      setShowCover(false)
-      return
-    }
 
-    if (key.upArrow) {
-      setSelected((current) => Math.max(current - 1, 0))
-      return
-    }
-    if (key.downArrow) {
-      setSelected((current) => Math.min(current + 1, Math.max(articles.length - 1, 0)))
+    if (mode === 'list' && view === 'chat' && (key.upArrow || key.downArrow)) {
+      const limit = Math.max(0, Math.min(articles.length, LIST_ROWS) - 1)
+      setSelected((current) => key.upArrow
+        ? Math.max(current - 1, 0)
+        : Math.min(current + 1, limit))
       return
     }
     if (key.escape) {
-      setDetail(undefined)
+      if (detail) setDetail(undefined)
+      else if (view === 'chat') setView('home')
       setInput('')
       return
     }
     if (key.return) {
       if (input.trim().length === 0) {
-        const article = articles[selected]
-        if (article) setDetail(describeArticle(article))
+        if (mode === 'list') {
+          const article = articles[selected]
+          if (article) setDetail(describeArticle(article))
+        }
         return
       }
       const line = input
@@ -100,17 +124,20 @@ export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
     const command = parseCommand(line)
 
     if (command.kind === 'ask') {
+      setView('chat')
+      setMode('chat')
       if (!model.configured) {
-        pushLog('未配置模型：在 .env 设置 NEWS_AGENT_API_KEY 后重启 TUI。')
+        push('system', '未配置模型：在 .env 填写 NEWS_AGENT_API_KEY 后重启 TUI。')
         return
       }
-      setBusy('Agent 分析中')
+      push('user', command.text)
+      const id = push('assistant', '')
+      setBusy('思考中')
       try {
-        const answer = await askAgent(command.text, (text) => setDetail(text))
-        setDetail(answer)
-        pushLog('Agent 已返回分析。')
+        const answer = await askAgent(command.text, (text) => update(id, text))
+        update(id, answer)
       } catch (error) {
-        pushLog(`Agent 失败：${messageOf(error)}`)
+        update(id, `请求失败：${messageOf(error)}`)
       } finally {
         setBusy(undefined)
       }
@@ -118,53 +145,66 @@ export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
     }
 
     switch (command.kind) {
-      case 'help':
-        setDetail(HELP)
-        return
-      case 'cover':
-        setShowCover(true)
-        return
       case 'quit':
         exit()
         return
-      case 'news': {
-        const hours = command.sinceHours ?? 24
-        const rows = reload(hours, command.topic)
-        pushLog(`已加载 ${rows.length} 篇（近 ${hours} 小时${command.topic ? `，主题 ${command.topic}` : ''}）。`)
+      case 'home':
+      case 'cover':
+        setDetail(undefined)
+        setView('home')
+        return
+      case 'help':
+        enterChat()
+        push('system', HELP)
+        return
+      case 'sources': {
+        enterChat()
+        push('system', runtime.store.sourceHealth().map((health) =>
+          `${health.source.enabled ? '●' : '○'} ${health.source.id} [${health.source.field}] `
+          + `24h ${health.articles24h} 篇，失败 ${health.failures24h}`
+          + (health.lastError ? `，${health.lastError}` : '')).join('\n'))
         return
       }
-      case 'sources': {
-        setDetail(runtime.store.sourceHealth().map((health) =>
-          `${health.source.enabled ? '●' : '○'} ${health.source.id} [${health.source.field}] `
-          + `24h 文章 ${health.articles24h}，失败 ${health.failures24h}`
-          + (health.lastError ? `，最近错误：${health.lastError}` : '')).join('\n'))
+      case 'news': {
+        enterChat()
+        setMode('list')
+        const loaded = reload(command.sinceHours ?? 24)
+        push('system', `已加载 ${loaded.length} 篇（近 ${command.sinceHours ?? 24} 小时）。`)
         return
       }
       case 'brief': {
-        setDetail(buildBriefing(runtime.store, {
+        enterChat()
+        push('assistant', buildBriefing(runtime.store, {
           sinceHours: 24,
           ...(command.field ? { field: command.field } : {}),
         }))
         return
       }
       case 'open': {
+        enterChat()
         const article = command.index === undefined ? articles[selected] : articles[command.index]
         if (article) setDetail(describeArticle(article))
-        else pushLog('没有可打开的文章。')
+        else push('system', '没有可打开的文章。先执行 /news。')
         return
       }
       case 'refresh': {
+        enterChat()
         const target = command.target
         controller.current = new AbortController()
-        setBusy(`采集 ${target ?? '全部启用来源'}`)
+        setBusy(`采集 ${target ?? '全部来源'}`)
+        push('system', `开始采集 ${target ?? '全部启用来源'}…`)
         try {
-          const results = await runtime.refresh(target ? [target] : undefined, controller.current.signal)
+          const results = await runtime.refresh(
+            target ? [target] : undefined,
+            controller.current.signal,
+          )
           for (const result of results) {
-            pushLog(`${result.status === 'failed' ? '✗' : '✓'} ${result.name} +${result.inserted} 新 / ${result.duplicates} 重复`)
+            push('system', `${result.status === 'failed' ? '✗' : result.status === 'partial' ? '!' : '✓'} `
+              + `${result.name} +${result.inserted} 新 / ${result.duplicates} 重复 / ${result.failed} 失败`)
           }
           reload()
         } catch (error) {
-          pushLog(`刷新失败：${messageOf(error)}`)
+          push('system', `刷新失败：${messageOf(error)}`)
         } finally {
           setBusy(undefined)
           controller.current = undefined
@@ -175,79 +215,174 @@ export function App({ runtime, askAgent, cancelAgent, model }: AppProps) {
         controller.current?.abort()
         cancelAgent()
         setBusy(undefined)
-        pushLog('已请求取消。')
+        push('system', '已请求取消。')
         return
       default:
-        pushLog(`未知命令：${command.name}。输入 /help 查看。`)
+        enterChat()
+        push('system', `未知命令：${command.name}。输入 /help 查看。`)
     }
   }
 
-  const visible = articles.slice(
-    Math.min(Math.max(selected - VISIBLE_ROWS + 2, 0), Math.max(articles.length - VISIBLE_ROWS, 0)),
-    Math.min(Math.max(selected - VISIBLE_ROWS + 2, 0), Math.max(articles.length - VISIBLE_ROWS, 0)) + VISIBLE_ROWS,
-  )
-  const startIndex = visible.length > 0 ? articles.indexOf(visible[0]!) : 0
-  const health = runtime.store.sourceHealth()
-  const enabledCount = health.filter((item) => item.source.enabled).length
-  const recentCount = runtime.store.countArticles(Date.now() - 86_400_000)
+  function enterChat(): void {
+    setView('chat')
+    setMode('chat')
+  }
 
-  if (showCover) {
-    return <Cover sources={enabledCount} articles={recentCount} model={model} />
+  const health = runtime.store.sourceHealth()
+  const enabled = health.filter((item) => item.source.enabled).length
+  const recent = runtime.store.countArticles(Date.now() - 86_400_000)
+  const total = runtime.store.countArticles()
+  const inputWidth = Math.max(40, Math.min(columns - 4, 104))
+
+  if (view === 'home') {
+    const mascotWidth = pickMascotWidth(columns, rows)
+    const innerWidth = Math.max(60, Math.min(columns - 2, 112))
+    const showDetails = rows >= 21
+
+    return (
+      <Box flexDirection="column" paddingX={1} height={Math.max(12, rows - 1)}>
+        <Box flexDirection="column" flexShrink={0}>
+          <Text color="#3F3F46">{`┌${' '.repeat(Math.max(innerWidth - 2, 0))}┐`}</Text>
+          <Box flexDirection="row" paddingX={1}>
+            <Box flexDirection="column">
+              <Text color="#FFD95E">WELCOME TO</Text>
+              <BigText text="NAIWA-NEWS" />
+              <Text dimColor>Command-line interface</Text>
+            </Box>
+            {mascotWidth > 0 ? (
+              <Box marginLeft={2}>
+                <PixelArt pixels={resizePixels(COVER_PIXELS, mascotWidth)} />
+              </Box>
+            ) : null}
+          </Box>
+          <Text color="#3F3F46">{`└${' '.repeat(Math.max(innerWidth - 2, 0))}┘`}</Text>
+        </Box>
+
+        {showDetails ? (
+          <Box marginTop={1} flexDirection="column" flexShrink={0}>
+            <Text>NAIWA-NEWS 汇总 AI、科技与金融的权威新闻：先给结论，再给来源。</Text>
+            <Box marginTop={1} flexDirection="column">
+              <Text color="#7CC576">{`● 已启用 ${enabled} 个来源 · 近 24 小时 ${recent} 篇`}</Text>
+              <Text color={model.configured ? '#7CC576' : undefined} dimColor={!model.configured}>
+                {model.configured ? `● 模型 ${model.name}` : '○ 模型未配置，填写 key 后启用问答'}
+              </Text>
+            </Box>
+            <Text dimColor>{`~/agent-harness · 累计 ${total} 篇`}</Text>
+          </Box>
+        ) : rows >= 14 ? (
+          <Box marginTop={1} flexShrink={0}>
+            <Text color="#7CC576">
+              {`● ${enabled} 个来源 · 近 24 小时 ${recent} 篇 · ${model.name}`}
+            </Text>
+          </Box>
+        ) : null}
+
+        <Box flexGrow={1} />
+
+        <Box marginTop={1} flexShrink={0}>
+          <InputBox
+            value={input}
+            placeholder={PLACEHOLDER}
+            width={inputWidth}
+            cursorOn={cursorOn}
+            {...(busy ? { busy } : {})}
+          />
+        </Box>
+        <Text dimColor>Ctrl+C 退出 · /help 命令 · 输入问题直接对话</Text>
+      </Box>
+    )
   }
 
   return (
     <Box flexDirection="column" paddingX={1}>
-      <Text bold color="cyan">权威新闻 Agent</Text>
-      <Text dimColor>
-        {`来源 ${enabledCount}/${health.length} 启用 · 近 24h ${recentCount} 篇 · ${busy ?? '空闲'}`}
-      </Text>
+      <Box>
+        <Text bold color="#FFD95E">NAIWA-NEWS</Text>
+        <Text dimColor>{`  ${enabled} sources · ${recent} in 24h · ${busy ?? 'idle'}`}</Text>
+      </Box>
 
-      <Box marginTop={1} flexDirection="column">
-        {visible.length === 0 ? (
-          <Text dimColor>暂无新闻。执行 /refresh 开始采集。</Text>
-        ) : visible.map((article, offset) => {
-          const index = startIndex + offset
-          const active = index === selected
-          return (
-            <Text key={article.id} color={active ? 'cyan' : undefined} wrap="truncate">
-              {`${active ? '›' : ' '} ${String(index + 1).padStart(2)} [${article.field}] ${truncate(article.title, 66)}`}
-            </Text>
-          )
-        })}
+      <Box flexDirection="column" marginTop={1}>
+        {mode === 'list' ? renderList() : renderEntries()}
       </Box>
 
       {detail ? (
-        <Box marginTop={1} flexDirection="column" borderStyle="round" borderColor="gray" paddingX={1}>
-          <Text wrap="wrap">{truncateLines(detail, 18)}</Text>
+        <Box
+          marginTop={1}
+          borderStyle="round"
+          borderColor="#6F6F6F"
+          paddingX={1}
+          flexDirection="column"
+        >
+          <Text wrap="wrap">{truncateLines(detail, 10)}</Text>
         </Box>
       ) : null}
 
-      <Box marginTop={1} flexDirection="column">
-        {log.map((line, index) => (
-          <Text key={`${index}-${line}`} dimColor wrap="truncate">{`· ${line}`}</Text>
-        ))}
-      </Box>
-
       <Box marginTop={1}>
-        <Text color="green">{'> '}</Text>
-        <Text>{input}</Text>
-        <Text dimColor>{busy ? ' …' : ''}</Text>
+        <InputBox
+          value={input}
+          placeholder={PLACEHOLDER}
+          width={inputWidth}
+          cursorOn={cursorOn}
+          {...(busy ? { busy } : {})}
+        />
       </Box>
-      <Text dimColor>↑↓ 选择 · Enter 打开/执行 · Esc 关闭 · Ctrl+C 取消</Text>
+      <Text dimColor>
+        {mode === 'list'
+          ? '↑↓ 选择 · Enter 打开 · Esc 返回首页'
+          : 'Ctrl+C 退出 · Esc 返回首页 · /help 命令'}
+      </Text>
     </Box>
   )
+
+  function renderEntries() {
+    if (entries.length === 0) {
+      return <Text dimColor>还没有对话。输入问题，或 /news 查看已采集新闻。</Text>
+    }
+    return entries.slice(-8).map((entry) => (
+      <Box key={entry.id} marginBottom={1}>
+        {entry.role === 'user' ? (
+          <Text><Text color="#FFD95E">{'> '}</Text>{entry.text}</Text>
+        ) : entry.role === 'assistant' ? (
+          <Text wrap="wrap">{truncateLines(entry.text || '…', 12)}</Text>
+        ) : (
+          <Text dimColor wrap="wrap">{truncateLines(entry.text, 8)}</Text>
+        )}
+      </Box>
+    ))
+  }
+
+  function renderList() {
+    if (articles.length === 0) {
+      return <Text dimColor>暂无新闻。执行 /refresh 采集，或切换到首页。</Text>
+    }
+    return [
+      <Text key="title" bold color="#FFD95E">{`近 24 小时 · ${articles.length} 篇`}</Text>,
+      ...articles.slice(0, LIST_ROWS).map((article, index) => (
+        <Text key={article.id} color={index === selected ? '#FFD95E' : undefined} wrap="truncate">
+          {`${index === selected ? '›' : ' '} ${String(index + 1).padStart(2)} `
+            + `[${article.field}] ${truncate(article.title, Math.max(30, columns - 24))}`}
+        </Text>
+      )),
+    ]
+  }
 }
 
 const HELP = `命令：
-/sources            来源健康状态
-/refresh [ai|tech|finance|<id>]  增量采集
-/news               重新加载近 24 小时新闻
-/brief [ai|tech|finance]         生成带引用的简报
-/open <序号>        查看文章详情
-/cover              重新显示封面
-/cancel             取消当前任务
-/quit               退出
+/news [--since 24h] [--topic chips]  加载新闻列表
+/brief [ai|tech|finance]             生成带来源的简报
+/sources                             来源健康状态
+/refresh [ai|tech|finance|<id>]      增量采集
+/open <序号>                         查看文章详情
+/home                                返回欢迎页（/cover 同义）
+/cancel                              取消当前任务
+/quit                                退出
 直接输入问题会交给 Agent 分析。`
+
+function pickMascotWidth(columns: number, rows: number): number {
+  if (rows >= 28 && columns >= 112) return 36
+  if (rows >= 22 && columns >= 96) return 32
+  if (rows >= 15 && columns >= 86) return 20
+  return 0
+}
 
 function describeArticle(article: StoredArticle): string {
   return [

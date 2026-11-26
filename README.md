@@ -104,7 +104,7 @@ pnpm tui                           # Ink 交互界面
 
 命令之间不需要按顺序执行，唯一的依赖是 `refresh` 至少成功一次，`news`、`brief`、`tui` 才有数据可读；`sources` 随时可看。
 
-`pnpm tui` 启动时会显示像素封面，按任意键进入主界面；`/cover` 可以随时重新打开。
+`pnpm tui` 启动后是像素欢迎页：黄色大字 `WELCOME TO / NAIWA-NEWS`、吉祥物和带光标的对话输入框；输入命令或问题后进入对话界面，`/home` 或 `Esc` 返回欢迎页。
 
 关键约束：
 
