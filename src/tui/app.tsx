@@ -1,4 +1,4 @@
-import { Box, Text, useApp, useInput, useStdout } from 'ink'
+import { Box, Static, Text, useApp, useInput, useStdout } from 'ink'
 import React, { useEffect, useRef, useState } from 'react'
 import type { NewsRuntime } from '../news/runtime.js'
 import { buildBriefing, formatTime } from '../plugin/news-agent/index.js'
@@ -28,7 +28,6 @@ interface Entry {
   readonly text: string
 }
 
-const MAX_ENTRIES = 30
 const LIST_ROWS = 8
 const PLACEHOLDER = '输入问题，或输入 / 查看命令'
 
@@ -40,6 +39,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
 
   const [view, setView] = useState<'home' | 'chat'>('home')
   const [entries, setEntries] = useState<Entry[]>([])
+  const [live, setLive] = useState<{ readonly id: string; readonly text: string } | undefined>()
   const [articles, setArticles] = useState<StoredArticle[]>([])
   const [selected, setSelected] = useState(0)
   const [mode, setMode] = useState<'chat' | 'list'>('chat')
@@ -51,14 +51,9 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   const controller = useRef<AbortController | undefined>(undefined)
   const counter = useRef(0)
 
-  const push = (role: Entry['role'], text: string): string => {
+  const push = (role: Entry['role'], text: string): void => {
     const id = `entry-${counter.current++}`
-    setEntries((current) => [...current, { id, role, text }].slice(-MAX_ENTRIES))
-    return id
-  }
-
-  const update = (id: string, text: string) => {
-    setEntries((current) => current.map((entry) => entry.id === id ? { ...entry, text } : entry))
+    setEntries((current) => [...current, { id, role, text }])
   }
 
   const reload = (sinceHours = 24): StoredArticle[] => {
@@ -138,14 +133,18 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
         return
       }
       push('user', command.text)
-      const id = push('assistant', '')
+      const liveId = `entry-${counter.current++}`
+      setLive({ id: liveId, text: '' })
       setBusy('思考中')
       try {
-        const answer = await askAgent(command.text, (text) => update(id, text))
-        update(id, answer)
+        const answer = await askAgent(command.text, (text) => {
+          setLive((current) => current && current.text === text ? current : { id: liveId, text })
+        })
+        push('assistant', answer)
       } catch (error) {
-        update(id, `请求失败：${messageOf(error)}`)
+        push('assistant', `请求失败：${messageOf(error)}`)
       } finally {
+        setLive(undefined)
         setBusy(undefined)
       }
       return
@@ -264,7 +263,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   const total = runtime.store.countArticles()
   const inputWidth = Math.max(40, Math.min(columns - 4, 104))
 
-  if (view === 'home') {
+  function renderHome() {
     const mascotWidth = pickMascotWidth(columns, rows)
     const innerWidth = Math.max(60, Math.min(columns - 2, 112))
     const showDetails = rows >= 21
@@ -326,60 +325,65 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   }
 
   return (
-    <Box flexDirection="column" paddingX={1}>
-      <Box>
-        <Text bold color="#FFD95E">NAIWA-NEWS</Text>
-        <Text dimColor>{`  ${enabled} sources · ${recent} in 24h · ${busy ?? 'idle'}`}</Text>
-      </Box>
-
-      <Box flexDirection="column" marginTop={1}>
-        {mode === 'list' ? renderList() : renderEntries()}
-      </Box>
-
-      {detail ? (
-        <Box
-          marginTop={1}
-          borderStyle="round"
-          borderColor="#6F6F6F"
-          paddingX={1}
-          flexDirection="column"
-        >
-          <Text wrap="wrap">{truncateLines(detail, 10)}</Text>
-        </Box>
-      ) : null}
-
-      <Box marginTop={1}>
-        <InputBox
-          value={input}
-          placeholder={PLACEHOLDER}
-          width={inputWidth}
-          cursorOn={cursorOn}
-          {...(busy ? { busy } : {})}
-        />
-      </Box>
-      <Text dimColor>
-        {mode === 'list'
-          ? '↑↓ 选择 · Enter 打开 · Esc 返回首页'
-          : 'Ctrl+C 退出 · Esc 返回首页 · /help 命令'}
-      </Text>
-    </Box>
+    <>
+      <Static items={entries}>
+        {(entry) => (
+          <Box key={entry.id} paddingX={1}>
+            <EntryLine entry={entry} />
+          </Box>
+        )}
+      </Static>
+      {view === 'home' ? renderHome() : renderChat()}
+    </>
   )
 
-  function renderEntries() {
-    if (entries.length === 0) {
-      return <Text dimColor>还没有对话。输入问题，或 /news 查看已采集新闻。</Text>
-    }
-    return entries.slice(-8).map((entry) => (
-      <Box key={entry.id} marginBottom={1}>
-        {entry.role === 'user' ? (
-          <Text><Text color="#FFD95E">{'> '}</Text>{entry.text}</Text>
-        ) : entry.role === 'assistant' ? (
-          <Text wrap="wrap">{truncateLines(entry.text || '…', 12)}</Text>
-        ) : (
-          <Text dimColor wrap="wrap">{truncateLines(entry.text, 8)}</Text>
-        )}
+  function renderChat() {
+    return (
+      <Box flexDirection="column" paddingX={1}>
+        <Box>
+          <Text bold color="#FFD95E">NAIWA-NEWS</Text>
+          <Text dimColor>{`  ${enabled} sources · ${recent} in 24h · ${busy ?? 'idle'}`}</Text>
+        </Box>
+
+        <Box flexDirection="column" marginTop={1}>
+          {mode === 'list' ? renderList() : live ? (
+            <EntryLine
+              entry={{ id: live.id, role: 'assistant', text: live.text }}
+              maxLines={Math.max(4, Math.min(12, rows - 14))}
+            />
+          ) : entries.length === 0 ? (
+            <Text dimColor>还没有对话。输入问题，或 /news 查看已采集新闻。</Text>
+          ) : null}
+        </Box>
+
+        {detail ? (
+          <Box
+            marginTop={1}
+            borderStyle="round"
+            borderColor="#6F6F6F"
+            paddingX={1}
+            flexDirection="column"
+          >
+            <Text wrap="wrap">{truncateLines(detail, 10)}</Text>
+          </Box>
+        ) : null}
+
+        <Box marginTop={1}>
+          <InputBox
+            value={input}
+            placeholder={PLACEHOLDER}
+            width={inputWidth}
+            cursorOn={cursorOn}
+            {...(busy ? { busy } : {})}
+          />
+        </Box>
+        <Text dimColor>
+          {mode === 'list'
+            ? '↑↓ 选择 · Enter 打开 · Esc 返回首页'
+            : 'Ctrl+C 退出 · Esc 返回首页 · /help 命令'}
+        </Text>
       </Box>
-    ))
+    )
   }
 
   function renderList() {
@@ -409,6 +413,23 @@ const HELP = `命令：
 /cancel                              取消当前任务
 /quit                                退出
 直接输入问题会交给 Agent 分析。`
+
+function EntryLine({ entry, maxLines = 12 }: {
+  readonly entry: Entry
+  readonly maxLines?: number
+}) {
+  return (
+    <Box marginBottom={1}>
+      {entry.role === 'user' ? (
+        <Text><Text color="#FFD95E">{'> '}</Text>{entry.text}</Text>
+      ) : entry.role === 'assistant' ? (
+        <Text wrap="wrap">{truncateLines(entry.text || '…', maxLines)}</Text>
+      ) : (
+        <Text dimColor wrap="wrap">{truncateLines(entry.text, 8)}</Text>
+      )}
+    </Box>
+  )
+}
 
 function pickMascotWidth(columns: number, rows: number): number {
   if (rows >= 28 && columns >= 112) return 36
