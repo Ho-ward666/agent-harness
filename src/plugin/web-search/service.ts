@@ -39,7 +39,8 @@ export class WebSearchService {
 
     const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_LIMIT, MAX_LIMIT))
     const primary = await this.runAll(normalized, limit, options.signal)
-    const fallback = options.fallbackQuery && worthFallback(primary)
+    const keyPhrase = options.fallbackQuery?.replace(/^site:\S+\s*/i, '').trim()
+    const fallback = options.fallbackQuery && worthFallback(primary, keyPhrase)
       ? await this.runAll(options.fallbackQuery, limit, options.signal)
       : []
     const runs = [...primary, ...fallback]
@@ -49,9 +50,15 @@ export class WebSearchService {
       throw new Error(`All search backends failed: ${backends.map((backend) => `${backend.name}: ${backend.error}`).join('; ')}`)
     }
 
+    const results = fuse(runs, limit)
+    const useful = results.filter((result) => !isNoiseUrl(result.url))
+    const ordered = useful.length >= 2
+      ? [...useful, ...results.filter((result) => isNoiseUrl(result.url))]
+      : results
+
     return {
       query: normalized,
-      results: fuse(runs, limit),
+      results: ordered.slice(0, limit),
       backends,
     }
   }
@@ -120,18 +127,24 @@ function mergeStatus(primary: readonly BackendRun[], fallback: readonly BackendR
   return [...merged.values()]
 }
 
-const DICTIONARY_HOSTS = /(^|\.)(baike\.baidu\.com|zdic\.net|hanyuguoxue\.com|wiktionary\.org|hanzipi\.com|shidianguji\.com)$/
+const NOISE_HOSTS = /(^|\.)(baike\.baidu\.com|baike\.so\.com|zdic\.net|hanyuguoxue\.com|wiktionary\.org|hanzipi\.com|shidianguji\.com|hgcha\.com|amap\.com|gaode\.com|dict\.revised\.moe\.edu\.tw)$/
 
-function worthFallback(runs: readonly BackendRun[]): boolean {
+function worthFallback(runs: readonly BackendRun[], keyPhrase: string | undefined): boolean {
   const top = fuse(runs, 5)
   if (top.length === 0) return true
-  const generic = top.filter((result) => isDictionaryUrl(result.url))
-  return generic.length >= 3
+  const generic = top.filter((result) => isNoiseUrl(result.url))
+  if (generic.length >= 3) return true
+  if (!keyPhrase) return false
+
+  const key = keyPhrase.toLowerCase()
+  const hits = top.filter((result) =>
+    `${result.title} ${result.snippet}`.toLowerCase().includes(key)).length
+  return hits <= 1
 }
 
-function isDictionaryUrl(url: string): boolean {
+function isNoiseUrl(url: string): boolean {
   try {
-    return DICTIONARY_HOSTS.test(new URL(url).hostname)
+    return NOISE_HOSTS.test(new URL(url).hostname)
   } catch {
     return false
   }
@@ -157,7 +170,7 @@ function fuse(runs: readonly BackendRun[], limit: number): FusedSearchResult[] {
         score: 0,
         backends: new Set<string>(),
       }
-      entry.score += (isDictionaryUrl(result.url) ? 0.5 : 1) / (RRF_K + index + 1)
+      entry.score += (isNoiseUrl(result.url) ? 0.5 : 1) / (RRF_K + index + 1)
       entry.backends.add(run.provider.name)
       if (!entry.title.trim() && result.title.trim()) entry.title = result.title
       if (result.snippet.length > entry.snippet.length) entry.snippet = result.snippet

@@ -10,7 +10,7 @@ import { SystemPrompt } from '../core/system-prompt/index.js'
 import { ToolRegistry } from '../core/tools/index.js'
 import { NewsRuntime } from '../news/runtime.js'
 import {
-  NewsAgentPlugin,
+  RESEARCHER_PROMPT,
   createNewsLlm,
   resolveModelChoices,
   resolveModelConfig,
@@ -32,7 +32,6 @@ const runtime = new NewsRuntime({
 const sessions = new SessionStore()
 const systemPrompt = new SystemPrompt()
 const tools = new ToolRegistry()
-const plugin = new NewsAgentPlugin({ runtime })
 const webSearch = new WebSearchPlugin()
 const webFetch = new WebFetchPlugin()
 const model = resolveModelConfig()
@@ -44,8 +43,12 @@ systemPrompt.section({
   order: 0,
   text: '你是运行在终端里的通用网络研究 Agent。使用 web_search 并行检索多个后端并融合结果，'
     + '再用 web_fetch 打开关键来源核实原文；全程最多 3 次搜索、4 次抓取，拿到证据即作答，'
-    + '不要用同义词反复搜索。查梗、口语或社群用法时，用 site 参数定向检索知乎、小红书、微博、豆瓣、B 站。'
-    + '新闻库工具仅在需要已采集新闻时使用。',
+    + '不要用同义词反复搜索。查梗、口语或社群用法时，用 site 参数定向检索知乎、小红书、微博、豆瓣、B 站。',
+})
+systemPrompt.section({
+  name: 'research/rules',
+  order: 100,
+  text: RESEARCHER_PROMPT,
 })
 
 const loop = new AgentLoop(sessions, {
@@ -64,7 +67,6 @@ async function createAgent(): Promise<AgentHandle> {
   return agents.create({
     sessionId: `tui-${Date.now()}`,
     setup(agent) {
-      plugin.install(tools, systemPrompt, agent.scope)
       webSearch.install(tools, agent.scope)
       webFetch.install(tools, agent.scope)
     },

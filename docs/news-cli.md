@@ -325,12 +325,12 @@ NEWS_AGENT_MODEL=deepseek-chat pnpm tui
 
 注意事项：
 
-- 模型必须支持函数调用（tool calling），否则只能聊天，无法查询新闻库；
+- 模型必须支持函数调用（tool calling），否则只能聊天，无法联网检索或抓取页面；
 - OpenAI 协议的 base URL 要写到版本路径（如 `/v1`），适配器追加 `/chat/completions`；
 - Anthropic 协议的 base URL 只写到网关根地址，适配器追加 `/v1/messages`；鉴权会同时携带 `Authorization: Bearer` 与 `x-api-key`，兼容两种网关实现；
 - 修改 `.env` 后需要重启 TUI。
 
-配置正确时，直接输入“今天有哪些 AI 新闻”即可；Agent 会调用 `query_news`、`summarize_news` 等工具，并按来源链接回答。
+配置正确时，直接输入“今天有哪些 AI 新闻”即可；Agent 会调用 `web_search` 检索、用 `web_fetch` 打开关键原文，并按链接回答。本地已采集新闻仍由 `/news`、`/brief`、`/sources` 等命令提供。
 
 常见报错：
 

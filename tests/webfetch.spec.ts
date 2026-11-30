@@ -147,3 +147,40 @@ test('WebFetch decodes GBK pages when charset is missing', async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
+
+test('WebFetchPlugin stops retrying a site after a network failure', async () => {
+  let calls = 0
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  new WebFetchPlugin({
+    fetcher: new WebFetch({
+      allowPrivateHosts: true,
+      respectRobots: false,
+      fetcher: async () => {
+        calls += 1
+        throw new TypeError('fetch failed')
+      },
+    }),
+  }).install(tools, scope)
+
+  const context = { scope, signal: new AbortController().signal }
+  try {
+    const first = await tools.execute({
+      id: 'fail-1',
+      name: 'web_fetch',
+      arguments: { url: 'https://zh.wikipedia.org/wiki/a' },
+    }, context)
+    assert.equal(first.isError, true)
+
+    const second = await tools.execute({
+      id: 'fail-2',
+      name: 'web_fetch',
+      arguments: { url: 'https://ja.wikipedia.org/wiki/b' },
+    }, context)
+    assert.equal(second.isError, true)
+    assert.match(second.content, /不再重试/)
+    assert.equal(calls, 1)
+  } finally {
+    await scope.dispose()
+  }
+})

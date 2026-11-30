@@ -199,7 +199,7 @@ class LocalAgent implements Agent {
         this.finalizeOnBudget
         && (reason === 'max-steps' || reason === 'tool-budget')
         && !controller.signal.aborted
-        && await this.finalize(turn, step, controller.signal)
+        && await this.finalize(turn, step, controller.signal, initial.content)
       ) {
         reason = `${reason}-finalized`
       }
@@ -216,14 +216,31 @@ class LocalAgent implements Agent {
     }
   }
 
-  private async finalize(turn: number, step: number, signal: AbortSignal): Promise<boolean> {
+  private async finalize(
+    turn: number,
+    step: number,
+    signal: AbortSignal,
+    question: string,
+  ): Promise<boolean> {
     this.session.append({ type: 'step/start', turn, step })
     try {
+      const evidence = this.session.snapshot()
+        .filter((event) => event.type === 'tool/result')
+        .map((event) => {
+          const result = event.result
+          const body = result.content.length > 1500
+            ? `${result.content.slice(0, 1500)}…`
+            : result.content
+          return `- ${result.name}${result.isError ? '（失败）' : ''}: ${body}`
+        })
+        .join('\n')
       const instruction: Message = {
         id: createId('message'),
         role: 'user',
-        content: '检索预算已用尽。不要再调用任何工具，直接基于以上已返回的证据给出最终回答：'
-          + '先给结论，再列来源链接与发布时间；证据不足时说明缺口和最接近的线索。',
+        content: `原始问题：${question}\n\n`
+          + '检索预算已用尽。以下仅为本轮工具结果的压缩摘要，不要再调用任何工具，'
+          + '直接基于这些证据给出最终回答：先给结论，再列来源链接与发布时间；'
+          + `证据不足时说明缺口和最接近的线索。\n\n${evidence || '（本轮没有可用的工具结果）'}`,
         createdAt: Date.now(),
       }
       const response = await this.llm.complete({
@@ -232,7 +249,7 @@ class LocalAgent implements Agent {
         ...(this.options.provider ? { provider: this.options.provider } : {}),
         ...(this.options.model ? { model: this.options.model } : {}),
         system: this.systemPrompt.render(this.promptContext(), this.scope),
-        messages: [...this.session.deriveMessages(), instruction],
+        messages: [instruction],
         tools: [],
         toolResults: [],
         signal,

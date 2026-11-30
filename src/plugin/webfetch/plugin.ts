@@ -20,6 +20,7 @@ export class WebFetchPlugin {
   readonly name = 'web-fetch'
 
   private readonly fetcher: WebFetch
+  private readonly failedHosts = new Map<string, number>()
 
   constructor(options: WebFetchPluginOptions = {}) {
     this.fetcher = options.fetcher ?? new WebFetch()
@@ -27,12 +28,14 @@ export class WebFetchPlugin {
 
   install(tools: ToolRegistry, scope?: Scope): () => void {
     const fetcher = this.fetcher
+    const failedHosts = this.failedHosts
 
     return tools.register(defineTool({
       name: 'web_fetch',
       description:
         'Fetch any public HTTP(S) URL and return its readable text, title and metadata. '
-        + 'Use it to open search results and verify facts. Respects robots.txt and blocks private hosts.',
+        + 'Use it to open article links returned by web_search. It respects robots.txt and blocks private hosts; '
+        + 'search-engine result pages and JavaScript-rendered sites usually fail.',
       parameters: {
         url: {
           type: 'string',
@@ -46,6 +49,11 @@ export class WebFetchPlugin {
       },
       async execute(args: { url: string; maxChars?: number }, context) {
         const maxChars = Math.max(500, Math.min(args.maxChars ?? DEFAULT_MAX_CHARS, MAX_CHARS_LIMIT))
+        const host = hostKey(args.url)
+        const failedUntil = failedHosts.get(host)
+        if (failedUntil && failedUntil > Date.now()) {
+          throw new Error(`[network] ${host} 最近抓取失败，本次会话内不再重试；请改用其他来源`)
+        }
 
         try {
           const page = await fetcher.fetch(args.url, {
@@ -77,11 +85,25 @@ export class WebFetchPlugin {
           }
         } catch (error) {
           if (error instanceof WebFetchError) {
+            if (error.code === 'network' || error.code === 'timeout' || error.code === 'blocked-by-robots') {
+              failedHosts.set(host, Date.now() + 10 * 60_000)
+            }
             throw new Error(`[${error.code}] ${error.message}`)
           }
           throw error
         }
       },
     }), scope)
+  }
+}
+
+function hostKey(rawUrl: string): string {
+  try {
+    const host = new URL(rawUrl).hostname.replace(/^www\./, '')
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return host
+    const parts = host.split('.')
+    return parts.length > 2 ? parts.slice(-2).join('.') : host
+  } catch {
+    return rawUrl
   }
 }

@@ -35,8 +35,9 @@ test('AgentLoop asks for a tool-free final answer after max steps', async () => 
       if (request.tools.length === 0) {
         finalCalls += 1
         assert.match(request.messages.at(-1)?.content ?? '', /检索预算已用尽/)
+        assert.match(request.messages.at(-1)?.content ?? '', /原始问题：research/)
         assert.equal(
-          request.messages.filter((message) => message.role === 'tool').length,
+          (request.messages.at(-1)?.content.match(/- probe: ok/g) ?? []).length,
           2,
         )
         return { text: '最终结论' }

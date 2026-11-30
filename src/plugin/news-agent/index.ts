@@ -6,6 +6,6 @@ export { createNewsLlm, resolveModelChoices, resolveModelConfig } from './config
 export type { ModelConfig, ModelProvider } from './config.js'
 export { OpenAiLlmAdapter } from './openai.js'
 export type { OpenAiLlmOptions } from './openai.js'
-export { NewsAgentPlugin } from './plugin.js'
+export { NewsAgentPlugin, RESEARCHER_PROMPT } from './plugin.js'
 export { registerNewsTools } from './tools.js'
 export type { NewsToolDeps } from './tools.js'

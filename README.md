@@ -87,7 +87,7 @@ const webFetch = new WebFetchPlugin()
 webFetch.install(tools, agent.scope)
 ```
 
-`pnpm tui` 会同时安装 `web_search`、`web_fetch` 和新闻库工具。直接输入问题后，Agent 先联网检索，再按需打开原文核实；对话区用 `→ web_search`、`← web_fetch` 这样的行实时披露每次工具调用与结果。
+`pnpm tui` 的对话 Agent 只安装 `web_search` 和 `web_fetch`。直接输入问题后，Agent 先联网检索，再按需打开原文核实；对话区用 `→ web_search`、`← web_fetch` 这样的行实时披露每次工具调用与结果。已采集新闻仍可通过 `/news`、`/brief`、`/sources` 等命令查看。
 
 ## 新闻 Agent
 
