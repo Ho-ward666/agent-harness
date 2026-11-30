@@ -15,9 +15,13 @@ import {
   resolveModelChoices,
   resolveModelConfig,
 } from '../plugin/news-agent/index.js'
+import { WebFetchPlugin } from '../plugin/webfetch/index.js'
+import { WebSearchPlugin } from '../plugin/web-search/index.js'
 import { loadDotEnv } from '../utils/env.js'
 import { App } from './app.js'
 import { assistantTextSince } from './assistant-text.js'
+import { describeToolCall, describeToolResult } from './tool-activity.js'
+import type { ToolActivity } from './tool-activity.js'
 
 loadDotEnv()
 mkdirSync('.local', { recursive: true })
@@ -29,6 +33,8 @@ const sessions = new SessionStore()
 const systemPrompt = new SystemPrompt()
 const tools = new ToolRegistry()
 const plugin = new NewsAgentPlugin({ runtime })
+const webSearch = new WebSearchPlugin()
+const webFetch = new WebFetchPlugin()
 const model = resolveModelConfig()
 const modelChoices = resolveModelChoices()
 const llm = new SwitchableLlmAdapter(createNewsLlm())
@@ -36,14 +42,16 @@ const llm = new SwitchableLlmAdapter(createNewsLlm())
 systemPrompt.section({
   name: 'identity',
   order: 0,
-  text: '你是运行在终端里的权威新闻研究员，帮助用户跟踪 AI、科技与金融领域的可溯源信息。',
+  text: '你是运行在终端里的通用网络研究 Agent。使用 web_search 并行检索多个后端并融合结果，'
+    + '再用 web_fetch 打开关键来源核实原文；检索不超过两轮，拿到证据即作答。'
+    + '新闻库工具仅在需要已采集新闻时使用。',
 })
 
 const loop = new AgentLoop(sessions, {
   llm,
   systemPrompt,
   tools,
-  maxSteps: 6,
+  maxSteps: 10,
 })
 const agents = new AgentRegistry(loop)
 
@@ -54,22 +62,55 @@ async function createAgent(): Promise<AgentHandle> {
     sessionId: `tui-${Date.now()}`,
     setup(agent) {
       plugin.install(tools, systemPrompt, agent.scope)
+      webSearch.install(tools, agent.scope)
+      webFetch.install(tools, agent.scope)
     },
   })
 }
 
-async function askAgent(question: string, onUpdate: (text: string) => void): Promise<string> {
-  const since = handle.agent.session.snapshot().length
+async function askAgent(
+  question: string,
+  onUpdate: (text: string) => void,
+  onTool: (activity: ToolActivity) => void,
+): Promise<string> {
+  const session = handle.agent.session
+  const since = session.snapshot().length
+  const unsubscribe = session.subscribe((event) => {
+    if (event.seq < since) return
+    if (event.type === 'tool/call') {
+      onTool({
+        phase: 'call',
+        name: event.call.name,
+        detail: describeToolCall(event.call.name, event.call.arguments),
+      })
+    } else if (event.type === 'tool/result') {
+      onTool({
+        phase: 'result',
+        name: event.result.name,
+        detail: describeToolResult(event.result.name, event.result.content, event.result.isError),
+        ...(event.result.isError ? { failed: true } : {}),
+      })
+    } else if (event.type === 'turn/end' && event.reason === 'max-steps') {
+      onTool({
+        phase: 'result',
+        name: 'agent',
+        detail: '达到最大工具步数，结论可能不完整',
+        failed: true,
+      })
+    }
+  })
+
   const timer = setInterval(() => {
-    const text = assistantTextSince(handle.agent.session, since)
+    const text = assistantTextSince(session, since)
     if (text) onUpdate(`${text}\n\n…（运行中）`)
   }, 200)
 
   try {
     await handle.agent.followup(question)
-    return assistantTextSince(handle.agent.session, since) ?? 'Agent 没有返回内容。'
+    return assistantTextSince(session, since) ?? 'Agent 没有返回内容。'
   } finally {
     clearInterval(timer)
+    unsubscribe()
   }
 }
 

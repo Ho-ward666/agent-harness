@@ -9,6 +9,8 @@ import type {
 } from './types.js'
 
 export { RobotsRules } from './robots.js'
+export { WebFetchPlugin } from './plugin.js'
+export type { WebFetchPluginOptions } from './plugin.js'
 export { WebFetchError } from './types.js'
 export type {
   WebFetchErrorCode,

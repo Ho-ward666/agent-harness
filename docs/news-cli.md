@@ -225,6 +225,8 @@ pnpm tui
 
 启动后是欢迎页：左侧是黄色像素字 `WELCOME TO / NAIWA-NEWS`，右侧是思考中的像素吉祥物，下方列出来源数、文章数和模型状态，底部是带闪烁光标的对话输入框。输入命令或问题后进入对话界面，`/home` 或 `Esc` 返回欢迎页。
 
+直接输入问题会进入联网研究流程：Agent 先用 `web_search` 并行查询多个搜索后端并融合去重，再用 `web_fetch` 打开关键原文核实，最后给出带链接的回答。`web_fetch` 不限于新闻白名单，可抓取任意公开页面，但仍受私网地址拦截、体积上限与 robots.txt 约束。检索和抓取过程会以 `→ web_search`、`← web_fetch` 等行实时写入对话区，失败时以 `✗` 标出。
+
 | 按键 | 行为 |
 | --- | --- |
 | `↑` / `↓` | 选择新闻 |
@@ -259,6 +261,7 @@ pnpm tui
 | `NEWS_AGENT_MODEL` / `OPENAI_MODEL` / `ANTHROPIC_MODEL` | 随 provider | 模型名称 |
 | `NEWS_AGENT_MODELS` | 仅当前模型 | `/model` 可切换的模型列表，逗号分隔 |
 | `NEWS_AGENT_BASE_URL` / `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | 随 provider | 兼容接口根地址 |
+| `WEB_SEARCH_BACKENDS` | `bing,so` | `web_search` 的搜索后端，逗号分隔；可选 `bing`、`so`、`sogou`、`duckduckgo` |
 
 ### 8.1 配置模型，让 TUI 能对话
 

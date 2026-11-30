@@ -8,10 +8,16 @@ import { parseCommand } from './commands.js'
 import { COVER_PIXELS, resizePixels } from './cover-art.js'
 import { InputBox } from './input-box.js'
 import { PixelArt } from './pixel.js'
+import { formatToolActivity } from './tool-activity.js'
+import type { ToolActivity } from './tool-activity.js'
 
 export interface AppProps {
   readonly runtime: NewsRuntime
-  readonly askAgent: (question: string, onUpdate: (text: string) => void) => Promise<string>
+  readonly askAgent: (
+    question: string,
+    onUpdate: (text: string) => void,
+    onTool: (activity: ToolActivity) => void,
+  ) => Promise<string>
   readonly cancelAgent: () => void
   readonly model: {
     readonly configured: boolean
@@ -24,7 +30,7 @@ export interface AppProps {
 
 interface Entry {
   readonly id: string
-  readonly role: 'user' | 'assistant' | 'system'
+  readonly role: 'user' | 'assistant' | 'system' | 'tool'
   readonly text: string
 }
 
@@ -139,6 +145,9 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
       try {
         const answer = await askAgent(command.text, (text) => {
           setLive((current) => current && current.text === text ? current : { id: liveId, text })
+        }, (activity) => {
+          push('tool', formatToolActivity(activity))
+          setBusy(activity.phase === 'call' ? `调用 ${activity.name}` : '思考中')
         })
         push('assistant', answer)
       } catch (error) {
@@ -424,6 +433,8 @@ function EntryLine({ entry, maxLines = 12 }: {
         <Text><Text color="#FFD95E">{'> '}</Text>{entry.text}</Text>
       ) : entry.role === 'assistant' ? (
         <Text wrap="wrap">{truncateLines(entry.text || '…', maxLines)}</Text>
+      ) : entry.role === 'tool' ? (
+        <Text color="#7CC576" wrap="wrap">{truncateLines(entry.text, 2)}</Text>
       ) : (
         <Text dimColor wrap="wrap">{truncateLines(entry.text, 8)}</Text>
       )}

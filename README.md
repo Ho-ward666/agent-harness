@@ -67,7 +67,7 @@ await agent.whenIdle()
 
 ## Web 搜索插件
 
-`WebSearchPlugin` 向 `ToolRegistry` 注册 `web_search` 工具，可全局安装，也可绑定到单个 Agent Scope。
+`WebSearchPlugin` 向 `ToolRegistry` 注册 `web_search` 工具，可全局安装，也可绑定到单个 Agent Scope。工具会并行查询多个搜索后端，用 reciprocal rank fusion 融合排名、按 URL 去重，并在结果中返回参与后端与每个后端的成功/失败状态。
 
 ```ts
 import { WebSearchPlugin } from "./plugin/index.js"
@@ -76,7 +76,18 @@ const webSearch = new WebSearchPlugin()
 webSearch.install(tools, agent.scope)
 ```
 
-默认 provider 使用 DuckDuckGo HTML 搜索，无需 API key。需要更换搜索服务时，实现 `WebSearchProvider` 并通过 `new WebSearchPlugin({ provider })` 注入。
+默认后端为 `bing,so`（Bing 与 360 搜索），都走 HTML 接口，无需 API key；可通过 `WEB_SEARCH_BACKENDS` 改为 `bing,so,sogou,duckduckgo` 的任意组合。需要接入其他服务时，实现 `WebSearchProvider` 并通过 `new WebSearchPlugin({ providers })` 注入。
+
+`WebFetchPlugin` 注册 `web_fetch` 工具，可抓取任意公开 HTTP(S) 页面，抽取标题、正文与发布时间；它复用 `WebFetch` 的超时、体积上限、私网地址拦截和 robots.txt 检查，但不受新闻来源白名单限制。
+
+```ts
+import { WebFetchPlugin } from "./plugin/index.js"
+
+const webFetch = new WebFetchPlugin()
+webFetch.install(tools, agent.scope)
+```
+
+`pnpm tui` 会同时安装 `web_search`、`web_fetch` 和新闻库工具。直接输入问题后，Agent 先联网检索，再按需打开原文核实；对话区用 `→ web_search`、`← web_fetch` 这样的行实时披露每次工具调用与结果。
 
 ## 新闻 Agent
 

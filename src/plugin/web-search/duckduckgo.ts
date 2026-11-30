@@ -7,6 +7,8 @@ import type {
 const USER_AGENT = 'AgentHarness/0.1 (+https://github.com/deepseek-ai/deepseek-harness)'
 
 export class DuckDuckGoSearchProvider implements WebSearchProvider {
+  readonly name = 'duckduckgo'
+
   async search(request: WebSearchRequest): Promise<WebSearchResult[]> {
     const url = new URL('https://html.duckduckgo.com/html/')
     url.searchParams.set('q', request.query)

@@ -3,7 +3,9 @@ import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import test from 'node:test'
-import { WebFetch, WebFetchError } from '../src/plugin/webfetch/index.js'
+import { Scope } from '../src/core/scope/index.js'
+import { ToolRegistry } from '../src/core/tools/index.js'
+import { WebFetch, WebFetchError, WebFetchPlugin } from '../src/plugin/webfetch/index.js'
 
 const ARTICLE = '<html><body><article><p>Hello from the test server.</p></article></body></html>'
 
@@ -95,5 +97,36 @@ test('WebFetch blocks private hosts and enforces timeouts', async () => {
     )
   } finally {
     server.close()
+  }
+})
+
+test('WebFetchPlugin extracts readable text from any public URL', async () => {
+  const { server, origin } = await startServer()
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  const plugin = new WebFetchPlugin({
+    fetcher: new WebFetch({
+      allowPrivateHosts: true,
+      allowedDomains: ['127.0.0.1'],
+      respectRobots: true,
+    }),
+  })
+  plugin.install(tools, scope)
+
+  try {
+    const result = await tools.execute({
+      id: 'fetch-1',
+      name: 'web_fetch',
+      arguments: { url: `${origin}/page` },
+    }, { scope, signal: new AbortController().signal })
+
+    assert.equal(result.isError, false)
+    const page = JSON.parse(result.content) as { url: string; text: string; statusCode: number }
+    assert.equal(page.statusCode, 200)
+    assert.equal(page.url, `${origin}/page`)
+    assert.match(page.text, /Hello from the test server/)
+  } finally {
+    await scope.dispose()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Scope } from '../src/core/scope/index.js'
 import { ToolRegistry } from '../src/core/tools/index.js'
-import { WebSearchPlugin } from '../src/plugin/web-search/index.js'
-import type { WebSearchProvider } from '../src/plugin/web-search/index.js'
+import { WebSearchPlugin, WebSearchService } from '../src/plugin/web-search/index.js'
+import type { WebSearchProvider, WebSearchResult } from '../src/plugin/web-search/index.js'
 
 test('WebSearchPlugin registers and executes a scoped web_search tool', async () => {
   const provider: WebSearchProvider = {
+    name: 'test',
     async search(request) {
       assert.equal(request.query, 'agent harness')
       assert.equal(request.limit, 3)
@@ -41,4 +42,54 @@ test('WebSearchPlugin registers and executes a scoped web_search tool', async ()
 
   await scope.dispose()
   assert.equal(tools.get('web_search', scope), undefined)
+})
+
+function provider(name: string, results: readonly WebSearchResult[], fail = false): WebSearchProvider {
+  return {
+    name,
+    async search() {
+      if (fail) throw new Error(`${name} is down`)
+      return results
+    },
+  }
+}
+
+test('WebSearchService fuses rankings and deduplicates URLs across backends', async () => {
+  const service = new WebSearchService([
+    provider('one', [
+      { title: 'A', url: 'https://a.example/x', snippet: 'a' },
+      { title: 'B', url: 'https://b.example/y', snippet: 'b' },
+    ]),
+    provider('two', [
+      { title: 'B', url: 'https://b.example/y?utm_source=feed', snippet: 'b from two' },
+      { title: 'C', url: 'https://c.example/z', snippet: 'c' },
+    ]),
+  ])
+
+  const report = await service.search('fusion', { limit: 5 })
+
+  assert.deepEqual(report.results.map((result) => result.url), [
+    'https://b.example/y',
+    'https://a.example/x',
+    'https://c.example/z',
+  ])
+  assert.deepEqual(report.results[0]?.backends, ['one', 'two'])
+  assert.match(report.results[0]?.snippet ?? '', /from two/)
+  assert.deepEqual(report.backends.map((backend) => [backend.name, backend.status]), [
+    ['one', 'ok'],
+    ['two', 'ok'],
+  ])
+})
+
+test('WebSearchService keeps partial results when one backend fails', async () => {
+  const service = new WebSearchService([
+    provider('ok', [{ title: 'A', url: 'https://a.example', snippet: 'a' }]),
+    provider('down', [], true),
+  ])
+
+  const report = await service.search('partial')
+
+  assert.equal(report.results.length, 1)
+  assert.equal(report.backends.find((backend) => backend.name === 'down')?.status, 'failed')
+  assert.match(report.backends.find((backend) => backend.name === 'down')?.error ?? '', /down/)
 })
