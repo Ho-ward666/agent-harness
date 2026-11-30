@@ -307,11 +307,26 @@ function abortError(requestSignal: AbortSignal | undefined): WebFetchError {
 }
 
 function decode(body: Uint8Array, charset: string): string {
+  let decoded: string
   try {
-    return new TextDecoder(charset).decode(body)
+    decoded = new TextDecoder(charset).decode(body)
   } catch {
-    return new TextDecoder('utf-8').decode(body)
+    decoded = new TextDecoder('utf-8').decode(body)
   }
+  if (replacementRatio(decoded) < 0.01) return decoded
+
+  // Some Chinese sites omit charset or mislabel GBK as UTF-8.
+  const fallback = new TextDecoder('gb18030').decode(body)
+  return replacementRatio(fallback) < replacementRatio(decoded) ? fallback : decoded
+}
+
+function replacementRatio(text: string): number {
+  if (text.length === 0) return 0
+  let broken = 0
+  for (const char of text) {
+    if (char === '\uFFFD') broken += 1
+  }
+  return broken / text.length
 }
 
 function normalizeContentType(value: string | null): string {

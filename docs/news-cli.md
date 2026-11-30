@@ -227,6 +227,8 @@ pnpm tui
 
 直接输入问题会进入联网研究流程：Agent 先用 `web_search` 并行查询多个搜索后端并融合去重，再用 `web_fetch` 打开关键原文核实，最后给出带链接的回答。`web_fetch` 不限于新闻白名单，可抓取任意公开页面，但仍受私网地址拦截、体积上限与 robots.txt 约束。检索和抓取过程会以 `→ web_search`、`← web_fetch` 等行实时写入对话区，失败时以 `✗` 标出。
 
+每轮对话的工具预算为 8 次调用、最多 8 个模型步骤；预算用尽时会自动追加一次“不带工具”的收尾调用，基于已取得的证据给出结论或明确说明缺口，不会停在半截的检索说明上。中文口语、梗和专名可用 `site` 参数做站内定向检索；搜索结果明显退化为字典词条时，服务会自动用核心短语回退检索。
+
 | 按键 | 行为 |
 | --- | --- |
 | `↑` / `↓` | 选择新闻 |
@@ -261,7 +263,7 @@ pnpm tui
 | `NEWS_AGENT_MODEL` / `OPENAI_MODEL` / `ANTHROPIC_MODEL` | 随 provider | 模型名称 |
 | `NEWS_AGENT_MODELS` | 仅当前模型 | `/model` 可切换的模型列表，逗号分隔 |
 | `NEWS_AGENT_BASE_URL` / `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | 随 provider | 兼容接口根地址 |
-| `WEB_SEARCH_BACKENDS` | `bing,so` | `web_search` 的搜索后端，逗号分隔；可选 `bing`、`so`、`sogou`、`duckduckgo` |
+| `WEB_SEARCH_BACKENDS` | `bing,sogou,so` | `web_search` 的搜索后端，逗号分隔；可选 `bing`、`sogou`、`so`、`duckduckgo`；反爬或超时的后端会标记失败，其余结果照常融合 |
 
 ### 8.1 配置模型，让 TUI 能对话
 

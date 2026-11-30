@@ -423,7 +423,7 @@ const HELP = `命令：
 /quit                                退出
 直接输入问题会交给 Agent 分析。`
 
-function EntryLine({ entry, maxLines = 12 }: {
+function EntryLine({ entry, maxLines }: {
   readonly entry: Entry
   readonly maxLines?: number
 }) {
@@ -432,7 +432,9 @@ function EntryLine({ entry, maxLines = 12 }: {
       {entry.role === 'user' ? (
         <Text><Text color="#FFD95E">{'> '}</Text>{entry.text}</Text>
       ) : entry.role === 'assistant' ? (
-        <Text wrap="wrap">{truncateLines(entry.text || '…', maxLines)}</Text>
+        <Text wrap="wrap">
+          {maxLines === undefined ? entry.text || '…' : truncateLines(entry.text || '…', maxLines)}
+        </Text>
       ) : entry.role === 'tool' ? (
         <Text color="#7CC576" wrap="wrap">{truncateLines(entry.text, 2)}</Text>
       ) : (

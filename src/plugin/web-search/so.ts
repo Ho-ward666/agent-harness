@@ -26,7 +26,12 @@ export class SoSearchProvider implements WebSearchProvider {
     if (!response.ok) {
       throw new Error(`360 search failed with HTTP ${response.status}`)
     }
-    return parseResults(await response.text()).slice(0, request.limit)
+    const html = await response.text()
+    const results = parseResults(html).slice(0, request.limit)
+    if (results.length === 0 && /访问异常|验证码|antispider/i.test(html)) {
+      throw new Error('360 returned an anti-bot page; configure another backend')
+    }
+    return results
   }
 }
 

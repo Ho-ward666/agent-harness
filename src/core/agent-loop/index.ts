@@ -25,6 +25,10 @@ export interface AgentLoopOptions {
   readonly systemPrompt: SystemPrompt
   readonly tools: ToolRegistry
   readonly maxSteps?: number
+  /** Total tool calls allowed in one turn; 0 or undefined means unlimited. */
+  readonly maxToolCalls?: number
+  /** When the step or tool budget runs out, ask the model for a final answer without tools. */
+  readonly finalizeOnBudget?: boolean
 }
 
 interface Input {
@@ -49,6 +53,8 @@ class LocalAgent implements Agent {
     private readonly systemPrompt: SystemPrompt,
     private readonly tools: ToolRegistry,
     private readonly maxSteps: number,
+    private readonly maxToolCalls: number | undefined,
+    private readonly finalizeOnBudget: boolean,
     private readonly onStatus: (status: AgentStatus) => void,
   ) {}
 
@@ -114,14 +120,13 @@ class LocalAgent implements Agent {
     let openStep = false
     let reason: string | undefined
     let step = 1
+    let toolCalls = 0
 
     this.session.append({ type: 'turn/start', turn })
 
     try {
       this.syncSystemPrompt()
       this.appendUser(initial.content)
-
-      let toolResults: ToolResult[] = []
 
       while (step <= this.maxSteps && !controller.signal.aborted) {
         for (const input of this.stepQueue.splice(0)) {
@@ -139,7 +144,7 @@ class LocalAgent implements Agent {
           system: this.systemPrompt.render(this.promptContext(), this.scope),
           messages: this.session.deriveMessages(),
           tools: this.tools.schemas(this.scope),
-          toolResults,
+          toolResults: [],
           signal: controller.signal,
         })
 
@@ -159,11 +164,19 @@ class LocalAgent implements Agent {
           break
         }
 
+        if (this.maxToolCalls !== undefined && toolCalls + calls.length > this.maxToolCalls) {
+          this.session.append({ type: 'step/end', turn, step })
+          openStep = false
+          reason = 'tool-budget'
+          break
+        }
+        toolCalls += calls.length
+
         for (const call of calls) {
           this.session.append({ type: 'tool/call', call })
         }
 
-        toolResults = await this.tools.executeBatch(
+        const toolResults: ToolResult[] = await this.tools.executeBatch(
           calls.map<ToolCall>((call) => ({
             id: call.id,
             name: call.name,
@@ -181,7 +194,15 @@ class LocalAgent implements Agent {
         step += 1
       }
 
-      if (step > this.maxSteps) reason = 'max-steps'
+      if (reason === undefined && step > this.maxSteps) reason = 'max-steps'
+      if (
+        this.finalizeOnBudget
+        && (reason === 'max-steps' || reason === 'tool-budget')
+        && !controller.signal.aborted
+        && await this.finalize(turn, step, controller.signal)
+      ) {
+        reason = `${reason}-finalized`
+      }
     } catch (error) {
       reason ??= error instanceof Error ? error.message : String(error)
       throw error
@@ -192,6 +213,37 @@ class LocalAgent implements Agent {
       if (controller.signal.aborted) reason ??= 'cancelled'
       this.session.append({ type: 'turn/end', turn, ...(reason ? { reason } : {}) })
       this.controller = undefined
+    }
+  }
+
+  private async finalize(turn: number, step: number, signal: AbortSignal): Promise<boolean> {
+    this.session.append({ type: 'step/start', turn, step })
+    try {
+      const instruction: Message = {
+        id: createId('message'),
+        role: 'user',
+        content: '检索预算已用尽。不要再调用任何工具，直接基于以上已返回的证据给出最终回答：'
+          + '先给结论，再列来源链接与发布时间；证据不足时说明缺口和最接近的线索。',
+        createdAt: Date.now(),
+      }
+      const response = await this.llm.complete({
+        agentId: this.id,
+        step,
+        ...(this.options.provider ? { provider: this.options.provider } : {}),
+        ...(this.options.model ? { model: this.options.model } : {}),
+        system: this.systemPrompt.render(this.promptContext(), this.scope),
+        messages: [...this.session.deriveMessages(), instruction],
+        tools: [],
+        toolResults: [],
+        signal,
+      })
+      if (!response.text?.trim()) return false
+      this.appendMessage('assistant', response.text)
+      return true
+    } catch {
+      return false
+    } finally {
+      this.session.append({ type: 'step/end', turn, step })
     }
   }
 
@@ -244,6 +296,8 @@ export class AgentLoop implements AgentFactory {
   private readonly systemPrompt: SystemPrompt
   private readonly tools: ToolRegistry
   private readonly maxSteps: number
+  private readonly maxToolCalls: number | undefined
+  private readonly finalizeOnBudget: boolean
 
   constructor(
     private readonly sessions: SessionStore,
@@ -253,6 +307,10 @@ export class AgentLoop implements AgentFactory {
     this.systemPrompt = options.systemPrompt
     this.tools = options.tools
     this.maxSteps = options.maxSteps ?? 8
+    this.maxToolCalls = options.maxToolCalls && options.maxToolCalls > 0
+      ? options.maxToolCalls
+      : undefined
+    this.finalizeOnBudget = options.finalizeOnBudget ?? false
   }
 
   async createAgent(options: CreateAgentOptions): Promise<Agent> {
@@ -269,6 +327,8 @@ export class AgentLoop implements AgentFactory {
       this.systemPrompt,
       this.tools,
       this.maxSteps,
+      this.maxToolCalls,
+      this.finalizeOnBudget,
       (status) => {
         this.events.emit({
           type: 'agent/status',

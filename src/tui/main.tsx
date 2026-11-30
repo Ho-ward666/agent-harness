@@ -43,7 +43,8 @@ systemPrompt.section({
   name: 'identity',
   order: 0,
   text: '你是运行在终端里的通用网络研究 Agent。使用 web_search 并行检索多个后端并融合结果，'
-    + '再用 web_fetch 打开关键来源核实原文；检索不超过两轮，拿到证据即作答。'
+    + '再用 web_fetch 打开关键来源核实原文；全程最多 3 次搜索、4 次抓取，拿到证据即作答，'
+    + '不要用同义词反复搜索。查梗、口语或社群用法时，用 site 参数定向检索知乎、小红书、微博、豆瓣、B 站。'
     + '新闻库工具仅在需要已采集新闻时使用。',
 })
 
@@ -51,7 +52,9 @@ const loop = new AgentLoop(sessions, {
   llm,
   systemPrompt,
   tools,
-  maxSteps: 10,
+  maxSteps: 8,
+  maxToolCalls: 8,
+  finalizeOnBudget: true,
 })
 const agents = new AgentRegistry(loop)
 
@@ -90,11 +93,14 @@ async function askAgent(
         detail: describeToolResult(event.result.name, event.result.content, event.result.isError),
         ...(event.result.isError ? { failed: true } : {}),
       })
-    } else if (event.type === 'turn/end' && event.reason === 'max-steps') {
+    } else if (
+      event.type === 'turn/end'
+      && (event.reason === 'max-steps' || event.reason === 'tool-budget')
+    ) {
       onTool({
         phase: 'result',
         name: 'agent',
-        detail: '达到最大工具步数，结论可能不完整',
+        detail: '检索预算用尽且自动收尾失败，结论可能不完整',
         failed: true,
       })
     }

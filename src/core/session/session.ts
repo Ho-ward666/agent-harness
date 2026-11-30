@@ -45,6 +45,13 @@ export class Session {
         || event.type === 'assistant/message'
       ) {
         messages.push(event.message)
+      } else if (event.type === 'tool/result') {
+        messages.push({
+          id: `tool-${event.result.callId}`,
+          role: 'tool',
+          content: `[${event.result.name}${event.result.isError ? ' 失败' : ''}]\n${event.result.content}`,
+          createdAt: event.time,
+        })
       }
     }
     return messages

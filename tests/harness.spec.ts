@@ -29,7 +29,10 @@ test('AgentLoop records steps, executes scoped tools, and updates projection', a
         }
       }
 
-      assert.equal(request.toolResults[0]?.content, '3')
+      assert.match(
+        request.messages.find((message) => message.role === 'tool')?.content ?? '',
+        /\[sum\]\n3/,
+      )
       return { text: 'sum is 3' }
     },
   }

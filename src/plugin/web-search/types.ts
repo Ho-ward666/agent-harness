@@ -18,6 +18,8 @@ export interface WebSearchProvider {
 export interface WebSearchOptions {
   readonly limit?: number
   readonly signal?: AbortSignal
+  /** Retried only when the primary query returns dictionary-style noise. */
+  readonly fallbackQuery?: string
 }
 
 export interface FusedSearchResult extends WebSearchResult {

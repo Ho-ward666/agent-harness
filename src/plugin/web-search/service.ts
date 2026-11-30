@@ -38,8 +38,12 @@ export class WebSearchService {
     }
 
     const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_LIMIT, MAX_LIMIT))
-    const runs = await Promise.all(this.backends.map((provider) => this.run(provider, normalized, limit, options.signal)))
-    const backends = runs.map(statusOf)
+    const primary = await this.runAll(normalized, limit, options.signal)
+    const fallback = options.fallbackQuery && worthFallback(primary)
+      ? await this.runAll(options.fallbackQuery, limit, options.signal)
+      : []
+    const runs = [...primary, ...fallback]
+    const backends = mergeStatus(primary, fallback)
 
     if (backends.every((backend) => backend.status === 'failed')) {
       throw new Error(`All search backends failed: ${backends.map((backend) => `${backend.name}: ${backend.error}`).join('; ')}`)
@@ -82,15 +86,54 @@ export class WebSearchService {
       }
     }
   }
+
+  private async runAll(
+    query: string,
+    limit: number,
+    signal: AbortSignal | undefined,
+  ): Promise<BackendRun[]> {
+    return Promise.all(this.backends.map((provider) => this.run(provider, query, limit, signal)))
+  }
 }
 
-function statusOf(run: BackendRun): WebSearchBackendStatus {
-  return {
-    name: run.provider.name,
-    status: run.status,
-    results: run.results.length,
-    durationMs: run.durationMs,
-    ...(run.error ? { error: run.error } : {}),
+function mergeStatus(primary: readonly BackendRun[], fallback: readonly BackendRun[]): WebSearchBackendStatus[] {
+  const merged = new Map<string, WebSearchBackendStatus>()
+  for (const run of [...primary, ...fallback]) {
+    const previous = merged.get(run.provider.name)
+    if (!previous) {
+      merged.set(run.provider.name, {
+        name: run.provider.name,
+        status: run.status,
+        results: run.results.length,
+        durationMs: run.durationMs,
+        ...(run.error ? { error: run.error } : {}),
+      })
+      continue
+    }
+    merged.set(run.provider.name, {
+      ...previous,
+      status: previous.status === 'ok' || run.status === 'ok' ? 'ok' : 'failed',
+      results: previous.results + run.results.length,
+      durationMs: previous.durationMs + run.durationMs,
+    })
+  }
+  return [...merged.values()]
+}
+
+const DICTIONARY_HOSTS = /(^|\.)(baike\.baidu\.com|zdic\.net|hanyuguoxue\.com|wiktionary\.org|hanzipi\.com|shidianguji\.com)$/
+
+function worthFallback(runs: readonly BackendRun[]): boolean {
+  const top = fuse(runs, 5)
+  if (top.length === 0) return true
+  const generic = top.filter((result) => isDictionaryUrl(result.url))
+  return generic.length >= 3
+}
+
+function isDictionaryUrl(url: string): boolean {
+  try {
+    return DICTIONARY_HOSTS.test(new URL(url).hostname)
+  } catch {
+    return false
   }
 }
 
@@ -114,7 +157,7 @@ function fuse(runs: readonly BackendRun[], limit: number): FusedSearchResult[] {
         score: 0,
         backends: new Set<string>(),
       }
-      entry.score += 1 / (RRF_K + index + 1)
+      entry.score += (isDictionaryUrl(result.url) ? 0.5 : 1) / (RRF_K + index + 1)
       entry.backends.add(run.provider.name)
       if (!entry.title.trim() && result.title.trim()) entry.title = result.title
       if (result.snippet.length > entry.snippet.length) entry.snippet = result.snippet

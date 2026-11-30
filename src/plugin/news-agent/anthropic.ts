@@ -24,20 +24,17 @@ interface AnthropicMessage {
 
 /**
  * Anthropic Messages API adapter, also used by Claude Code compatible
- * gateways. Tool loops are replayed as real `tool_use` / `tool_result`
- * blocks, which the Messages API requires.
+ * gateways. Tool results enter the shared history as `tool` messages, so
+ * every step and the final synthesis see the same evidence.
  */
 export class AnthropicLlmAdapter implements LlmAdapter {
   private readonly fetchImpl: typeof fetch
-  private readonly pending = new Map<string, readonly AnthropicBlock[]>()
 
   constructor(private readonly options: AnthropicLlmOptions) {
     this.fetchImpl = options.fetchImpl ?? fetch
   }
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
-    if (request.step === 1) this.pending.delete(request.agentId)
-
     const response = await this.fetchImpl(this.endpoint(), {
       method: 'POST',
       signal: request.signal,
@@ -74,8 +71,6 @@ export class AnthropicLlmAdapter implements LlmAdapter {
       return [{ id: block.id, name: block.name, arguments: block.input ?? {} }]
     })
 
-    if (toolCalls.length > 0) this.pending.set(request.agentId, blocks)
-
     return {
       ...(text ? { text } : {}),
       ...(toolCalls.length > 0 ? { toolCalls } : {}),
@@ -89,22 +84,6 @@ export class AnthropicLlmAdapter implements LlmAdapter {
         role: message.role === 'assistant' ? 'assistant' as const : 'user' as const,
         content: message.content,
       }))
-
-    const blocks = this.pending.get(request.agentId)
-    if (request.toolResults.length > 0 && blocks) {
-      messages.push({ role: 'assistant', content: blocks })
-      messages.push({
-        role: 'user',
-        content: request.toolResults.map((result) => ({
-          type: 'tool_result',
-          tool_use_id: result.callId,
-          content: result.content,
-          ...(result.isError ? { is_error: true } : {}),
-        })),
-      })
-      this.pending.delete(request.agentId)
-      return messages
-    }
 
     if (request.toolResults.length > 0) {
       messages.push({

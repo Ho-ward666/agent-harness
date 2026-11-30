@@ -43,7 +43,7 @@ async function readJson(request: IncomingMessage): Promise<MessagesBody> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as MessagesBody
 }
 
-test('Anthropic adapter replays tool_use and tool_result blocks', async () => {
+test('Anthropic adapter sends tool evidence back to the model', async () => {
   const bodies: MessagesBody[] = []
   const paths: string[] = []
 
@@ -101,17 +101,8 @@ test('Anthropic adapter replays tool_use and tool_result blocks', async () => {
     assert.equal(bodies[0]?.tools?.[0]?.input_schema?.properties?.value?.type, 'string')
     assert.deepEqual(bodies[0]?.tools?.[0]?.input_schema?.required, ['value'])
 
-    const assistant = bodies[1]?.messages?.find((message) => message.role === 'assistant')
-    assert.ok(Array.isArray(assistant?.content))
-    assert.equal((assistant?.content as readonly Block[])[0]?.id, 'tu_1')
-
-    const toolResult = bodies[1]?.messages?.find((message) =>
-      Array.isArray(message.content)
-      && (message.content as readonly Block[]).some((block) => block.type === 'tool_result'))
-    assert.ok(toolResult)
-    const block = (toolResult.content as readonly Block[])[0]
-    assert.equal(block?.tool_use_id, 'tu_1')
-    assert.equal(block?.content, 'echo:hi')
+    assert.ok(bodies[1]?.messages?.some((message) =>
+      typeof message.content === 'string' && message.content.includes('echo:hi')))
   } finally {
     await handle.dispose()
     server.close()

@@ -24,7 +24,7 @@ const llm: LlmAdapter = {
     }
 
     return {
-      text: `工具执行结果：${request.toolResults[0]?.content ?? "无"}`,
+      text: `工具执行结果：${[...request.messages].reverse().find((message) => message.role === "tool")?.content ?? "无"}`,
     };
   },
 };

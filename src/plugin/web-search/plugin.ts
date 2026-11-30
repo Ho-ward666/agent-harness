@@ -38,24 +38,37 @@ export class WebSearchPlugin {
           required: true,
           description: 'Search query.',
         },
+        site: {
+          type: 'string',
+          description: 'Optional domain to narrow the search, for example zhihu.com or xiaohongshu.com.',
+        },
         limit: {
           type: 'number',
           description: 'Maximum fused results, between 1 and 10. Defaults to 8.',
         },
       },
-      async execute(args: { query: string; limit?: number }, context) {
-        const report = await service.search(args.query, {
+      async execute(args: { query: string; site?: string; limit?: number }, context) {
+        const site = args.site?.trim().replace(/^site:/i, '')
+        const query = site ? `${args.query} site:${site}` : args.query
+        const quoted = /["“「]([^"”」]{2,24})["”」]/.exec(args.query)?.[1]?.trim()
+        const first = args.query.trim().split(/\s+/)[0]?.replace(/^["“「]|["”」]$/g, '')
+        const phrase = quoted ?? (first && first.length <= 20 ? first : undefined)
+        const fallbackQuery = phrase && phrase !== args.query.trim()
+          ? (site ? `site:${site} ${phrase}` : phrase)
+          : undefined
+        const report = await service.search(query, {
           limit: args.limit,
           signal: context.signal,
+          ...(fallbackQuery ? { fallbackQuery } : {}),
         })
-        return report
+        return { ...report, query: args.query, site }
       },
     }), scope)
   }
 }
 
 function defaultProviders(): WebSearchProvider[] {
-  const configured = (process.env.WEB_SEARCH_BACKENDS ?? 'bing,so')
+  const configured = (process.env.WEB_SEARCH_BACKENDS ?? 'bing,sogou,so')
     .split(',')
     .map((name) => name.trim().toLowerCase())
     .filter((name) => name.length > 0)
@@ -68,5 +81,7 @@ function defaultProviders(): WebSearchProvider[] {
     else if (name === 'duckduckgo') providers.push(new DuckDuckGoSearchProvider())
   }
 
-  return providers.length > 0 ? providers : [new BingSearchProvider(), new SoSearchProvider()]
+  return providers.length > 0
+    ? providers
+    : [new BingSearchProvider(), new SogouSearchProvider(), new SoSearchProvider()]
 }

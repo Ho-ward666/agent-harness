@@ -28,6 +28,11 @@ async function startServer(): Promise<{ server: Server; origin: string; hits: ()
       response.end('x'.repeat(2048))
       return
     }
+    if (url === '/gbk') {
+      response.writeHead(200, { 'content-type': 'text/html' })
+      response.end(Buffer.from([0xD6, 0xD0, 0xCE, 0xC4]))
+      return
+    }
     if (url === '/slow') {
       setTimeout(() => {
         response.writeHead(200, { 'content-type': 'text/html' })
@@ -127,6 +132,18 @@ test('WebFetchPlugin extracts readable text from any public URL', async () => {
     assert.match(page.text, /Hello from the test server/)
   } finally {
     await scope.dispose()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('WebFetch decodes GBK pages when charset is missing', async () => {
+  const { server, origin } = await startServer()
+  const webfetch = new WebFetch({ allowPrivateHosts: true, respectRobots: false })
+
+  try {
+    const page = await webfetch.fetch(`${origin}/gbk`)
+    assert.equal(page.body, '中文')
+  } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })

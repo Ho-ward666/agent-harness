@@ -93,3 +93,114 @@ test('WebSearchService keeps partial results when one backend fails', async () =
   assert.equal(report.backends.find((backend) => backend.name === 'down')?.status, 'failed')
   assert.match(report.backends.find((backend) => backend.name === 'down')?.error ?? '', /down/)
 })
+
+test('web_search turns the site argument into a site: filter', async () => {
+  let seen = ''
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  new WebSearchPlugin({
+    provider: {
+      name: 'capture',
+      async search(request) {
+        seen = request.query
+        return []
+      },
+    },
+  }).install(tools, scope)
+
+  try {
+    const result = await tools.execute({
+      id: 'call-site',
+      name: 'web_search',
+      arguments: { query: '大结果', site: 'zhihu.com', limit: 3 },
+    }, { scope, signal: new AbortController().signal })
+
+    assert.equal(result.isError, false)
+    assert.equal(seen, '大结果 site:zhihu.com')
+  } finally {
+    await scope.dispose()
+  }
+})
+
+test('web_search retries with the exact phrase when primary results are dictionary noise', async () => {
+  const queries: string[] = []
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  new WebSearchPlugin({
+    provider: {
+      name: 'capture',
+      async search(request) {
+        queries.push(request.query)
+        if (request.query === 'site:zhihu.com 大结果') {
+          return [{
+            title: '大结果是什么梗',
+            url: 'https://zhuanlan.zhihu.com/p/1',
+            snippet: 'nightclub slang',
+          }]
+        }
+        return Array.from({ length: 5 }, (_, index) => ({
+          title: `大 ${index}`,
+          url: `https://baike.baidu.com/item/${index}`,
+          snippet: 'dictionary',
+        }))
+      },
+    },
+  }).install(tools, scope)
+
+  try {
+    const result = await tools.execute({
+      id: 'call-fallback',
+      name: 'web_search',
+      arguments: { query: '"大结果" 梗 出处', site: 'zhihu.com', limit: 5 },
+    }, { scope, signal: new AbortController().signal })
+
+    assert.equal(result.isError, false)
+    assert.deepEqual(queries, [
+      '"大结果" 梗 出处 site:zhihu.com',
+      'site:zhihu.com 大结果',
+    ])
+    assert.match(result.content, /zhuanlan\.zhihu\.com/)
+  } finally {
+    await scope.dispose()
+  }
+})
+
+test('web_search falls back to the leading term when added words ruin recall', async () => {
+  const queries: string[] = []
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  new WebSearchPlugin({
+    provider: {
+      name: 'capture',
+      async search(request) {
+        queries.push(request.query)
+        if (request.query === '大结果') {
+          return [{
+            title: '大结果是什么梗',
+            url: 'https://zhuanlan.zhihu.com/p/1',
+            snippet: 'nightclub slang',
+          }]
+        }
+        return Array.from({ length: 5 }, (_, index) => ({
+          title: `大 ${index}`,
+          url: `https://baike.baidu.com/item/${index}`,
+          snippet: 'dictionary',
+        }))
+      },
+    },
+  }).install(tools, scope)
+
+  try {
+    const result = await tools.execute({
+      id: 'call-fallback-2',
+      name: 'web_search',
+      arguments: { query: '大结果 梗 出处', limit: 5 },
+    }, { scope, signal: new AbortController().signal })
+
+    assert.equal(result.isError, false)
+    assert.deepEqual(queries, ['大结果 梗 出处', '大结果'])
+    assert.match(result.content, /zhuanlan\.zhihu\.com/)
+  } finally {
+    await scope.dispose()
+  }
+})
