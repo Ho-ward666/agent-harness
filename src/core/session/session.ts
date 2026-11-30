@@ -7,6 +7,8 @@ import type {
   SessionToolResult,
 } from './types.js'
 
+const TOOL_RESULT_HISTORY_LIMIT = 3_000
+
 export class Session {
   readonly createdAt = Date.now()
 
@@ -46,10 +48,13 @@ export class Session {
       ) {
         messages.push(event.message)
       } else if (event.type === 'tool/result') {
+        const content = event.result.content.length > TOOL_RESULT_HISTORY_LIMIT
+          ? `${event.result.content.slice(0, TOOL_RESULT_HISTORY_LIMIT)}…`
+          : event.result.content
         messages.push({
           id: `tool-${event.result.callId}`,
           role: 'tool',
-          content: `[${event.result.name}${event.result.isError ? ' 失败' : ''}]\n${event.result.content}`,
+          content: `[${event.result.name}${event.result.isError ? ' 失败' : ''}]\n${content}`,
           createdAt: event.time,
         })
       }

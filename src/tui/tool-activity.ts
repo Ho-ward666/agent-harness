@@ -28,6 +28,7 @@ export function describeToolResult(name: string, content: string, isError: boole
           : []
       })
       return `${results.length} 条结果${status.length > 0 ? ` · ${status.join('，')}` : ''}`
+        + (payload.cached === true ? ' · 缓存' : '')
     }
     if (name === 'web_fetch') {
       const title = typeof payload.title === 'string' ? payload.title : String(payload.url ?? '')

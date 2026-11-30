@@ -204,3 +204,22 @@ test('web_search falls back to the leading term when added words ruin recall', a
     await scope.dispose()
   }
 })
+
+test('WebSearchService caches identical queries for ten minutes', async () => {
+  let calls = 0
+  const service = new WebSearchService([{
+    name: 'count',
+    async search() {
+      calls += 1
+      return [{ title: 'A', url: 'https://a.example', snippet: 'a' }]
+    },
+  }])
+
+  const first = await service.search('cache me')
+  const second = await service.search('cache me')
+
+  assert.equal(calls, 1)
+  assert.equal(first.cached, undefined)
+  assert.equal(second.cached, true)
+  assert.deepEqual(second.results, first.results)
+})

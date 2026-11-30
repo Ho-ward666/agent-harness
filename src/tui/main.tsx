@@ -37,12 +37,14 @@ const webFetch = new WebFetchPlugin()
 const model = resolveModelConfig()
 const modelChoices = resolveModelChoices()
 const llm = new SwitchableLlmAdapter(createNewsLlm())
+const maxSteps = Number(process.env.AGENT_MAX_STEPS) || 24
+const maxToolCalls = Number(process.env.AGENT_MAX_TOOL_CALLS) || 50
 
 systemPrompt.section({
   name: 'identity',
   order: 0,
   text: '你是运行在终端里的通用网络研究 Agent。使用 web_search 并行检索多个后端并融合结果，'
-    + '再用 web_fetch 打开关键来源核实原文；全程最多 3 次搜索、4 次抓取，拿到证据即作答，'
+    + '再用 web_fetch 打开关键来源核实原文；预算上限 50 次工具调用，但应优先用 2-4 次搜索、3-6 次抓取完成，拿到证据即作答，'
     + '不要用同义词反复搜索。查梗、口语或社群用法时，用 site 参数定向检索知乎、小红书、微博、豆瓣、B 站。',
 })
 systemPrompt.section({
@@ -55,8 +57,8 @@ const loop = new AgentLoop(sessions, {
   llm,
   systemPrompt,
   tools,
-  maxSteps: 8,
-  maxToolCalls: 8,
+  maxSteps,
+  maxToolCalls,
   finalizeOnBudget: true,
 })
 const agents = new AgentRegistry(loop)

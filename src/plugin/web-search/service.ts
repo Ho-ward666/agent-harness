@@ -10,6 +10,7 @@ const DEFAULT_LIMIT = 8
 const MAX_LIMIT = 10
 const RRF_K = 60
 const BACKEND_TIMEOUT_MS = 10_000
+const CACHE_TTL_MS = 10 * 60_000
 
 interface BackendRun {
   readonly provider: WebSearchProvider
@@ -25,6 +26,7 @@ interface BackendRun {
  */
 export class WebSearchService {
   private readonly backends: readonly WebSearchProvider[]
+  private readonly cache = new Map<string, { readonly expiresAt: number; readonly report: WebSearchReport }>()
 
   constructor(backends: WebSearchProvider | readonly WebSearchProvider[]) {
     this.backends = Array.isArray(backends) ? [...backends] : [backends as WebSearchProvider]
@@ -38,6 +40,12 @@ export class WebSearchService {
     }
 
     const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_LIMIT, MAX_LIMIT))
+    const cacheKey = `${normalized}\u0000${limit}\u0000${options.fallbackQuery ?? ''}`
+    const cached = this.cache.get(cacheKey)
+    if (cached && cached.expiresAt > Date.now()) {
+      return { ...cached.report, cached: true }
+    }
+
     const primary = await this.runAll(normalized, limit, options.signal)
     const keyPhrase = options.fallbackQuery?.replace(/^site:\S+\s*/i, '').trim()
     const fallback = options.fallbackQuery && worthFallback(primary, keyPhrase)
@@ -56,11 +64,13 @@ export class WebSearchService {
       ? [...useful, ...results.filter((result) => isNoiseUrl(result.url))]
       : results
 
-    return {
+    const report: WebSearchReport = {
       query: normalized,
       results: ordered.slice(0, limit),
       backends,
     }
+    this.cache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, report })
+    return report
   }
 
   private async run(

@@ -41,4 +41,5 @@ export interface WebSearchReport {
   readonly query: string
   readonly results: readonly FusedSearchResult[]
   readonly backends: readonly WebSearchBackendStatus[]
+  readonly cached?: boolean
 }
