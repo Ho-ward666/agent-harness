@@ -17,6 +17,7 @@ import {
 } from '../plugin/news-agent/index.js'
 import { loadDotEnv } from '../utils/env.js'
 import { App } from './app.js'
+import { assistantTextSince } from './assistant-text.js'
 
 loadDotEnv()
 mkdirSync('.local', { recursive: true })
@@ -57,22 +58,16 @@ async function createAgent(): Promise<AgentHandle> {
   })
 }
 
-function latestAssistant(): string | undefined {
-  return [...handle.agent.session.deriveMessages()]
-    .reverse()
-    .find((message) => message.role === 'assistant')
-    ?.content
-}
-
 async function askAgent(question: string, onUpdate: (text: string) => void): Promise<string> {
+  const since = handle.agent.session.snapshot().length
   const timer = setInterval(() => {
-    const text = latestAssistant()
+    const text = assistantTextSince(handle.agent.session, since)
     if (text) onUpdate(`${text}\n\n…（运行中）`)
   }, 200)
 
   try {
     await handle.agent.followup(question)
-    return latestAssistant() ?? 'Agent 没有返回内容。'
+    return assistantTextSince(handle.agent.session, since) ?? 'Agent 没有返回内容。'
   } finally {
     clearInterval(timer)
   }
