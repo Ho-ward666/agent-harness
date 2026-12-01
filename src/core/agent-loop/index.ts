@@ -29,6 +29,8 @@ export interface AgentLoopOptions {
   readonly maxToolCalls?: number
   /** When the step or tool budget runs out, ask the model for a final answer without tools. */
   readonly finalizeOnBudget?: boolean
+  /** Wall-clock limit for one turn; 0 or undefined disables it. */
+  readonly maxTurnMs?: number
 }
 
 interface Input {
@@ -55,6 +57,7 @@ class LocalAgent implements Agent {
     private readonly maxSteps: number,
     private readonly maxToolCalls: number | undefined,
     private readonly finalizeOnBudget: boolean,
+    private readonly maxTurnMs: number,
     private readonly onStatus: (status: AgentStatus) => void,
   ) {}
 
@@ -121,92 +124,110 @@ class LocalAgent implements Agent {
     let reason: string | undefined
     let step = 1
     let toolCalls = 0
+    let timedOut = false
+    const deadline = this.maxTurnMs > 0
+      ? setTimeout(() => {
+        timedOut = true
+        controller.abort()
+      }, this.maxTurnMs)
+      : undefined
 
     this.session.append({ type: 'turn/start', turn })
 
     try {
-      this.syncSystemPrompt()
-      this.appendUser(initial.content)
+      try {
+        this.syncSystemPrompt()
+        this.appendUser(initial.content)
 
-      while (step <= this.maxSteps && !controller.signal.aborted) {
-        for (const input of this.stepQueue.splice(0)) {
-          this.appendUser(input.content)
-        }
+        while (step <= this.maxSteps && !controller.signal.aborted) {
+          for (const input of this.stepQueue.splice(0)) {
+            this.appendUser(input.content)
+          }
 
-        this.session.append({ type: 'step/start', turn, step })
-        openStep = true
+          this.session.append({ type: 'step/start', turn, step })
+          openStep = true
 
-        const response = await this.llm.complete({
-          agentId: this.id,
-          step,
-          ...(this.options.provider ? { provider: this.options.provider } : {}),
-          ...(this.options.model ? { model: this.options.model } : {}),
-          system: this.systemPrompt.render(this.promptContext(), this.scope),
-          messages: this.session.deriveMessages(),
-          tools: this.tools.schemas(this.scope),
-          toolResults: [],
-          signal: controller.signal,
-        })
+          const response = await this.llm.complete({
+            agentId: this.id,
+            step,
+            ...(this.options.provider ? { provider: this.options.provider } : {}),
+            ...(this.options.model ? { model: this.options.model } : {}),
+            system: this.systemPrompt.render(this.promptContext(), this.scope),
+            messages: this.session.deriveMessages(),
+            tools: this.tools.schemas(this.scope),
+            toolResults: [],
+            signal: controller.signal,
+          })
 
-        if (response.text?.trim()) {
-          this.appendMessage('assistant', response.text)
-        }
+          if (response.text?.trim()) {
+            this.appendMessage('assistant', response.text)
+          }
 
-        const calls = (response.toolCalls ?? []).map<SessionToolCall>((call: LlmToolCall) => ({
-          id: call.id ?? createId('tool'),
-          name: call.name,
-          arguments: call.arguments,
-        }))
-
-        if (calls.length === 0) {
-          this.session.append({ type: 'step/end', turn, step })
-          openStep = false
-          break
-        }
-
-        if (this.maxToolCalls !== undefined && toolCalls + calls.length > this.maxToolCalls) {
-          this.session.append({ type: 'step/end', turn, step })
-          openStep = false
-          reason = 'tool-budget'
-          break
-        }
-        toolCalls += calls.length
-
-        for (const call of calls) {
-          this.session.append({ type: 'tool/call', call })
-        }
-
-        const toolResults: ToolResult[] = await this.tools.executeBatch(
-          calls.map<ToolCall>((call) => ({
-            id: call.id,
+          const calls = (response.toolCalls ?? []).map<SessionToolCall>((call: LlmToolCall) => ({
+            id: call.id ?? createId('tool'),
             name: call.name,
             arguments: call.arguments,
-          })),
-          { scope: this.scope, signal: controller.signal },
-        )
+          }))
 
-        for (const result of toolResults) {
-          this.session.append({ type: 'tool/result', result })
+          if (calls.length === 0) {
+            this.session.append({ type: 'step/end', turn, step })
+            openStep = false
+            break
+          }
+
+          if (this.maxToolCalls !== undefined && toolCalls + calls.length > this.maxToolCalls) {
+            this.session.append({ type: 'step/end', turn, step })
+            openStep = false
+            reason = 'tool-budget'
+            break
+          }
+          toolCalls += calls.length
+
+          for (const call of calls) {
+            this.session.append({ type: 'tool/call', call })
+          }
+
+          const toolResults: ToolResult[] = await this.tools.executeBatch(
+            calls.map<ToolCall>((call) => ({
+              id: call.id,
+              name: call.name,
+              arguments: call.arguments,
+            })),
+            { scope: this.scope, signal: controller.signal },
+          )
+
+          for (const result of toolResults) {
+            this.session.append({ type: 'tool/result', result })
+          }
+
+          this.session.append({ type: 'step/end', turn, step })
+          openStep = false
+          step += 1
         }
-
-        this.session.append({ type: 'step/end', turn, step })
-        openStep = false
-        step += 1
+      } catch (error) {
+        if (!timedOut) {
+          reason ??= error instanceof Error ? error.message : String(error)
+          throw error
+        }
+        reason ??= 'turn-timeout'
       }
 
-      if (reason === undefined && step > this.maxSteps) reason = 'max-steps'
+      if (timedOut) reason ??= 'turn-timeout'
+      else if (reason === undefined && step > this.maxSteps) reason = 'max-steps'
       if (
         this.finalizeOnBudget
-        && (reason === 'max-steps' || reason === 'tool-budget')
-        && !controller.signal.aborted
-        && await this.finalize(turn, step, controller.signal, initial.content)
+        && (reason === 'max-steps' || reason === 'tool-budget' || reason === 'turn-timeout')
+        && await this.finalize(
+          turn,
+          step,
+          controller.signal.aborted ? AbortSignal.timeout(30_000) : controller.signal,
+          initial.content,
+        )
       ) {
         reason = `${reason}-finalized`
       }
-    } catch (error) {
-      reason ??= error instanceof Error ? error.message : String(error)
-      throw error
     } finally {
+      if (deadline) clearTimeout(deadline)
       if (openStep) {
         this.session.append({ type: 'step/end', turn, step: Math.min(step, this.maxSteps) })
       }
@@ -219,45 +240,58 @@ class LocalAgent implements Agent {
   private async finalize(
     turn: number,
     step: number,
-    signal: AbortSignal,
+    _signal: AbortSignal,
     question: string,
   ): Promise<boolean> {
     this.session.append({ type: 'step/start', turn, step })
-    try {
-      const evidence = this.session.snapshot()
-        .filter((event) => event.type === 'tool/result')
-        .map((event) => {
-          const result = event.result
-          const body = result.content.length > 1500
-            ? `${result.content.slice(0, 1500)}…`
-            : result.content
-          return `- ${result.name}${result.isError ? '（失败）' : ''}: ${body}`
-        })
-        .join('\n')
-      const instruction: Message = {
-        id: createId('message'),
-        role: 'user',
-        content: `原始问题：${question}\n\n`
-          + '检索预算已用尽。以下仅为本轮工具结果的压缩摘要，不要再调用任何工具，'
-          + '直接基于这些证据给出最终回答：先给结论，再列来源链接与发布时间；'
-          + `证据不足时说明缺口和最接近的线索。\n\n${evidence || '（本轮没有可用的工具结果）'}`,
-        createdAt: Date.now(),
-      }
-      const response = await this.llm.complete({
-        agentId: this.id,
-        step,
-        ...(this.options.provider ? { provider: this.options.provider } : {}),
-        ...(this.options.model ? { model: this.options.model } : {}),
-        system: this.systemPrompt.render(this.promptContext(), this.scope),
-        messages: [instruction],
-        tools: [],
-        toolResults: [],
-        signal,
+    const evidence = this.session.snapshot()
+      .filter((event) => event.type === 'tool/result')
+      .map((event) => {
+        const result = event.result
+        const body = result.content.length > 1500
+          ? `${result.content.slice(0, 1500)}…`
+          : result.content
+        return `- ${result.name}${result.isError ? '（失败）' : ''}: ${body}`
       })
-      if (!response.text?.trim()) return false
-      this.appendMessage('assistant', response.text)
-      return true
-    } catch {
+      .join('\n')
+    const instruction: Message = {
+      id: createId('message'),
+      role: 'user',
+      content: `原始问题：${question}\n\n`
+        + '检索预算已用尽。以下仅为本轮工具结果的压缩摘要，不要再调用任何工具，'
+        + '直接基于这些证据给出最终回答：先给结论，再列来源链接与发布时间；'
+        + `证据不足时说明缺口和最接近的线索。\n\n${evidence || '（本轮没有可用的工具结果）'}`,
+      createdAt: Date.now(),
+    }
+
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const response = await this.llm.complete({
+            agentId: this.id,
+            step,
+            ...(this.options.provider ? { provider: this.options.provider } : {}),
+            ...(this.options.model ? { model: this.options.model } : {}),
+            system: this.systemPrompt.render(this.promptContext(), this.scope),
+            messages: [instruction],
+            tools: [],
+            toolResults: [],
+            signal: AbortSignal.timeout(25_000),
+          })
+          if (response.text?.trim()) {
+            this.appendMessage('assistant', response.text)
+            return true
+          }
+        } catch {
+          // Retry once; a broken keep-alive connection can make the first call hang.
+        }
+      }
+
+      if (evidence) {
+        this.appendMessage('assistant', '未能完成自动归纳。以下是本轮已取得的证据摘要：\n\n'
+          + evidence.slice(0, 6_000))
+        return true
+      }
       return false
     } finally {
       this.session.append({ type: 'step/end', turn, step })
@@ -315,6 +349,7 @@ export class AgentLoop implements AgentFactory {
   private readonly maxSteps: number
   private readonly maxToolCalls: number | undefined
   private readonly finalizeOnBudget: boolean
+  private readonly maxTurnMs: number
 
   constructor(
     private readonly sessions: SessionStore,
@@ -328,6 +363,7 @@ export class AgentLoop implements AgentFactory {
       ? options.maxToolCalls
       : undefined
     this.finalizeOnBudget = options.finalizeOnBudget ?? false
+    this.maxTurnMs = options.maxTurnMs && options.maxTurnMs > 0 ? options.maxTurnMs : 0
   }
 
   async createAgent(options: CreateAgentOptions): Promise<Agent> {
@@ -346,6 +382,7 @@ export class AgentLoop implements AgentFactory {
       this.maxSteps,
       this.maxToolCalls,
       this.finalizeOnBudget,
+      this.maxTurnMs,
       (status) => {
         this.events.emit({
           type: 'agent/status',

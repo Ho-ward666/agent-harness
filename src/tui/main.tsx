@@ -39,6 +39,7 @@ const modelChoices = resolveModelChoices()
 const llm = new SwitchableLlmAdapter(createNewsLlm())
 const maxSteps = Number(process.env.AGENT_MAX_STEPS) || 24
 const maxToolCalls = Number(process.env.AGENT_MAX_TOOL_CALLS) || 50
+const maxTurnMs = Number(process.env.AGENT_MAX_TURN_MS) || 180_000
 
 systemPrompt.section({
   name: 'identity',
@@ -60,6 +61,7 @@ const loop = new AgentLoop(sessions, {
   maxSteps,
   maxToolCalls,
   finalizeOnBudget: true,
+  maxTurnMs,
 })
 const agents = new AgentRegistry(loop)
 
@@ -99,12 +101,12 @@ async function askAgent(
       })
     } else if (
       event.type === 'turn/end'
-      && (event.reason === 'max-steps' || event.reason === 'tool-budget')
+      && (event.reason === 'max-steps' || event.reason === 'tool-budget' || event.reason === 'turn-timeout')
     ) {
       onTool({
         phase: 'result',
         name: 'agent',
-        detail: '检索预算用尽且自动收尾失败，结论可能不完整',
+        detail: '检索预算或时间用尽且自动收尾失败，结论可能不完整',
         failed: true,
       })
     }

@@ -52,10 +52,13 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   const [detail, setDetail] = useState<string | undefined>()
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState<string | undefined>()
+  const [elapsed, setElapsed] = useState(0)
+  const [toolCount, setToolCount] = useState(0)
   const [cursorOn, setCursorOn] = useState(true)
   const [modelName, setModelName] = useState(model.name)
   const controller = useRef<AbortController | undefined>(undefined)
   const counter = useRef(0)
+  const busySince = useRef(0)
 
   const push = (role: Entry['role'], text: string): void => {
     const id = `entry-${counter.current++}`
@@ -80,6 +83,19 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
     const timer = setInterval(() => setCursorOn((current) => !current), 530)
     return () => clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    if (!busy) {
+      busySince.current = 0
+      setElapsed(0)
+      return
+    }
+    if (busySince.current === 0) busySince.current = Date.now()
+    const timer = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - busySince.current) / 1000))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [busy !== undefined])
 
   useInput((value, key) => {
     if (key.ctrl && value === 'c') {
@@ -141,12 +157,14 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
       push('user', command.text)
       const liveId = `entry-${counter.current++}`
       setLive({ id: liveId, text: '' })
+      setToolCount(0)
       setBusy('思考中')
       try {
         const answer = await askAgent(command.text, (text) => {
           setLive((current) => current && current.text === text ? current : { id: liveId, text })
         }, (activity) => {
           push('tool', formatToolActivity(activity))
+          if (activity.phase === 'call') setToolCount((current) => current + 1)
           setBusy(activity.phase === 'call' ? `调用 ${activity.name}` : '思考中')
         })
         push('assistant', answer)
@@ -351,7 +369,10 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
       <Box flexDirection="column" paddingX={1}>
         <Box>
           <Text bold color="#FFD95E">NAIWA-NEWS</Text>
-          <Text dimColor>{`  ${enabled} sources · ${recent} in 24h · ${busy ?? 'idle'}`}</Text>
+          <Text dimColor>
+            {`  ${enabled} sources · ${recent} in 24h · ${busy ?? 'idle'}`
+              + (busy ? ` · ${elapsed}s · 工具 ${toolCount}` : '')}
+          </Text>
         </Box>
 
         <Box flexDirection="column" marginTop={1}>

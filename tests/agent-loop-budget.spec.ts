@@ -106,6 +106,68 @@ test('AgentLoop stops an oversized tool batch and still finalizes', async () => 
   assert.equal(turnReason(events), 'tool-budget-finalized')
 })
 
+test('AgentLoop finalizes after the wall-clock limit', async () => {
+  const { sessions, systemPrompt, tools } = setup()
+  let calls = 0
+  const llm: LlmAdapter = {
+    complete(request) {
+      calls += 1
+      if (calls === 1) {
+        return new Promise((_resolve, reject) => {
+          request.signal.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      }
+      return { text: '超时结论' }
+    },
+  }
+
+  const loop = new AgentLoop(sessions, {
+    llm,
+    systemPrompt,
+    tools,
+    maxSteps: 3,
+    maxTurnMs: 30,
+    finalizeOnBudget: true,
+  })
+  const agents = new AgentRegistry(loop)
+  const handle = await agents.create({ sessionId: 'turn-timeout' })
+
+  await handle.agent.followup('slow research')
+
+  assert.equal(lastAssistant(sessions, 'turn-timeout'), '超时结论')
+  assert.equal(turnReason(handle.agent.session.snapshot()), 'turn-timeout-finalized')
+})
+
+test('AgentLoop falls back to an evidence digest when finalization keeps failing', async () => {
+  const { sessions, systemPrompt, tools, probe } = setup()
+  const llm: LlmAdapter = {
+    complete(request) {
+      if (request.tools.length === 0) throw new Error('gateway down')
+      return { toolCalls: [{ name: 'probe', arguments: {} }] }
+    },
+  }
+
+  const loop = new AgentLoop(sessions, {
+    llm,
+    systemPrompt,
+    tools,
+    maxSteps: 1,
+    finalizeOnBudget: true,
+  })
+  const agents = new AgentRegistry(loop)
+  const handle = await agents.create({
+    sessionId: 'fallback-digest',
+    setup(agent) {
+      tools.register(probe, agent.scope)
+    },
+  })
+
+  await handle.agent.followup('research')
+
+  assert.match(lastAssistant(sessions, 'fallback-digest') ?? '', /证据摘要/)
+  assert.match(lastAssistant(sessions, 'fallback-digest') ?? '', /probe: ok/)
+})
+
 function turnReason(events: readonly { type: string; reason?: string }[]): string | undefined {
   return [...events].reverse().find((event) => event.type === 'turn/end')?.reason
 }
