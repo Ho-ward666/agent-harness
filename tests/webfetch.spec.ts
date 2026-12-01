@@ -33,6 +33,23 @@ async function startServer(): Promise<{ server: Server; origin: string; hits: ()
       response.end(Buffer.from([0xD6, 0xD0, 0xCE, 0xC4]))
       return
     }
+    if (url === '/media-index') {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      response.end(`<html><head><title>奶蛙图库</title></head><body>
+        <h1>奶蛙图片与表情包图库</h1><p>找到 1 张表情</p>
+        <article class="library-card">
+          <img src="/media/naiwa/dot-naiwa-0291-poster.webp" alt="奶蛙闪身步。">
+          <a href="/zh/memes/dot-naiwa-0291" aria-label="查看闪身步"></a>
+        </article>
+        <script>{"src":"\\/media\\/naiwa\\/dot-naiwa-0291.gif","format":"gif"}</script>
+      </body></html>`)
+      return
+    }
+    if (url === '/image.gif') {
+      response.writeHead(200, { 'content-type': 'image/gif' })
+      response.end(Buffer.from('GIF89a', 'ascii'))
+      return
+    }
     if (url === '/slow') {
       setTimeout(() => {
         response.writeHead(200, { 'content-type': 'text/html' })
@@ -182,5 +199,66 @@ test('WebFetchPlugin stops retrying a site after a network failure', async () =>
     assert.equal(calls, 1)
   } finally {
     await scope.dispose()
+  }
+})
+
+test('WebFetchPlugin returns image, link and media indexes for JS-like galleries', async () => {
+  const { server, origin } = await startServer()
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  new WebFetchPlugin({
+    fetcher: new WebFetch({ allowPrivateHosts: true, respectRobots: false }),
+  }).install(tools, scope)
+
+  try {
+    const result = await tools.execute({
+      id: 'media-1',
+      name: 'web_fetch',
+      arguments: { url: `${origin}/media-index` },
+    }, { scope, signal: new AbortController().signal })
+
+    assert.equal(result.isError, false)
+    const page = JSON.parse(result.content) as {
+      text: string
+      media: {
+        images: { url: string; alt?: string }[]
+        links: { url: string; text?: string }[]
+        files: string[]
+      }
+    }
+    assert.equal(page.media.images[0]?.alt, '奶蛙闪身步。')
+    assert.equal(page.media.images[0]?.url, `${origin}/media/naiwa/dot-naiwa-0291-poster.webp`)
+    assert.ok(page.media.links.some((link) => link.url === `${origin}/zh/memes/dot-naiwa-0291`))
+    assert.ok(page.media.files.includes(`${origin}/media/naiwa/dot-naiwa-0291.gif`))
+    assert.match(page.text, /页面媒体索引/)
+    assert.match(page.text, /奶蛙闪身步/)
+  } finally {
+    await scope.dispose()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('WebFetchPlugin reports binary media without dumping bytes into text', async () => {
+  const { server, origin } = await startServer()
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  new WebFetchPlugin({
+    fetcher: new WebFetch({ allowPrivateHosts: true, respectRobots: false }),
+  }).install(tools, scope)
+
+  try {
+    const result = await tools.execute({
+      id: 'gif-1',
+      name: 'web_fetch',
+      arguments: { url: `${origin}/image.gif` },
+    }, { scope, signal: new AbortController().signal })
+
+    const page = JSON.parse(result.content) as { binary?: boolean; text: string; contentType: string }
+    assert.equal(page.binary, true)
+    assert.equal(page.text, '')
+    assert.equal(page.contentType, 'image/gif')
+  } finally {
+    await scope.dispose()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
