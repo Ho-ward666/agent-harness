@@ -571,9 +571,10 @@ function EntryLine({ entry, maxLines }: {
 }
 
 function pickMascotWidth(columns: number, rows: number): number {
-  if (rows >= 28 && columns >= 112) return 36
-  if (rows >= 22 && columns >= 96) return 32
-  if (rows >= 15 && columns >= 86) return 20
+  if (rows >= 40 && columns >= 110) return 30
+  if (rows >= 34 && columns >= 100) return 28
+  if (rows >= 28 && columns >= 90) return 24
+  if (rows >= 20 && columns >= 80) return 18
   return 0
 }
 

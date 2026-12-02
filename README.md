@@ -115,7 +115,7 @@ pnpm tui                           # Ink 交互界面
 
 命令之间不需要按顺序执行，唯一的依赖是 `refresh` 至少成功一次，`news`、`brief`、`tui` 才有数据可读；`sources` 随时可看。
 
-`pnpm tui` 启动后是像素欢迎页：黄色大字 `WELCOME TO / NAIWA-NEWS`、吉祥物和带光标的对话输入框；输入命令或问题后进入对话界面，`/home` 或 `Esc` 返回欢迎页。
+`pnpm tui` 启动后是像素欢迎页：黄色大字 `WELCOME TO / NAIWA-NEWS`、奶蛙像素吉祥物和带光标的对话输入框；输入命令或问题后进入对话界面，`/home` 或 `Esc` 返回欢迎页。
 
 配置 `NEWS_AGENT_MODELS` 后可用 `/model` 查看模型、`/model <名称>` 即时切换。
 

@@ -19,17 +19,17 @@ test('cover grid keeps a fixed width and uses only palette characters', () => {
 
 test('pixelRuns merges same-colored cells and keeps two-row colors', () => {
   assert.deepEqual(pixelRuns('yy  ', '    '), [
-    { text: '▀▀', fg: '#FFD95E' },
+    { text: '▀▀', fg: COVER_PALETTE.y },
     { text: '  ' },
   ])
   assert.deepEqual(pixelRuns(' y  ', ' g  '), [
     { text: ' ' },
-    { text: '▀', fg: '#FFD95E', bg: '#7CC576' },
+    { text: '▀', fg: COVER_PALETTE.y, bg: COVER_PALETTE.g },
     { text: '  ' },
   ])
   assert.deepEqual(pixelRuns('    ', ' h  '), [
     { text: ' ' },
-    { text: '▄', fg: '#A96F45' },
+    { text: '▄', fg: COVER_PALETTE.h },
     { text: '  ' },
   ])
 })
