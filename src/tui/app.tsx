@@ -1,4 +1,14 @@
-import { Box, Static, Text, useApp, useInput, useStdout } from 'ink'
+import {
+  Box,
+  Static,
+  Text,
+  useApp,
+  useBoxMetrics,
+  useInput,
+  useStdout,
+  useWindowSize,
+} from 'ink'
+import type { DOMElement } from 'ink'
 import React, { useEffect, useRef, useState } from 'react'
 import type { NewsRuntime } from '../news/runtime.js'
 import { buildBriefing, formatTime } from '../plugin/news-agent/index.js'
@@ -7,6 +17,8 @@ import { BigText } from './big-text.js'
 import { parseCommand } from './commands.js'
 import { COVER_PIXELS, resizePixels } from './cover-art.js'
 import { InputBox } from './input-box.js'
+import { cursorFromColumn } from './input-cursor.js'
+import { parseMouseClick } from './mouse.js'
 import { PixelArt } from './pixel.js'
 import { formatToolActivity } from './tool-activity.js'
 import type { ToolActivity } from './tool-activity.js'
@@ -35,7 +47,7 @@ interface Entry {
 }
 
 const LIST_ROWS = 8
-const PLACEHOLDER = '输入问题，或输入 / 查看命令'
+const PLACEHOLDER = '遇到问题，NaiWai一下'
 
 export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppProps) {
   const { exit } = useApp()
@@ -51,6 +63,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   const [mode, setMode] = useState<'chat' | 'list'>('chat')
   const [detail, setDetail] = useState<string | undefined>()
   const [input, setInput] = useState('')
+  const [cursor, setCursor] = useState(0)
   const [busy, setBusy] = useState<string | undefined>()
   const [elapsed, setElapsed] = useState(0)
   const [toolCount, setToolCount] = useState(0)
@@ -59,6 +72,20 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   const controller = useRef<AbortController | undefined>(undefined)
   const counter = useRef(0)
   const busySince = useRef(0)
+  const rootRef = useRef<DOMElement | null>(null)
+  const inputRef = useRef<DOMElement | null>(null)
+  const rootMetrics = useBoxMetrics(rootRef)
+  const inputMetrics = useBoxMetrics(inputRef)
+  const windowSize = useWindowSize()
+  const inputValue = useRef('')
+  const cursorIndex = useRef(0)
+
+  const edit = (value: string, nextCursor: number) => {
+    inputValue.current = value
+    cursorIndex.current = nextCursor
+    setInput(value)
+    setCursor(nextCursor)
+  }
 
   const push = (role: Entry['role'], text: string): void => {
     const id = `entry-${counter.current++}`
@@ -97,6 +124,47 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
     return () => clearInterval(timer)
   }, [busy !== undefined])
 
+  useEffect(() => {
+    if (!stdout || !process.stdin.isTTY) return
+    stdout.write('\x1b[?1000h\x1b[?1006h')
+    return () => {
+      stdout.write('\x1b[?1000l\x1b[?1006l')
+    }
+  }, [stdout])
+
+  useEffect(() => {
+    if (!process.stdin.isTTY) return
+    const onClick = (chunk: Buffer | string) => {
+      if (busy) return
+      const click = parseMouseClick(chunk.toString())
+      if (!click) return
+
+      const boxWidth = Math.max(40, Math.min(columns - 4, 104))
+      const available = Math.max(10, boxWidth - 8)
+      const top = windowSize.rows - rootMetrics.height + inputMetrics.top
+      const row = click.y - 1
+      if (row < top || row >= top + Math.max(1, inputMetrics.height)) return
+
+      const column = click.x - 1 - (inputMetrics.left + 4)
+      edit(
+        inputValue.current,
+        cursorFromColumn(inputValue.current, cursorIndex.current, Math.max(0, column), available),
+      )
+    }
+    process.stdin.on('data', onClick)
+    return () => {
+      process.stdin.off('data', onClick)
+    }
+  }, [
+    busy,
+    columns,
+    windowSize.rows,
+    rootMetrics.height,
+    inputMetrics.top,
+    inputMetrics.left,
+    inputMetrics.height,
+  ])
+
   useInput((value, key) => {
     if (key.ctrl && value === 'c') {
       if (busy) {
@@ -121,27 +189,52 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
     if (key.escape) {
       if (detail) setDetail(undefined)
       else if (view === 'chat') setView('home')
-      setInput('')
+      edit('', 0)
       return
     }
     if (key.return) {
-      if (input.trim().length === 0) {
+      if (inputValue.current.trim().length === 0) {
         if (mode === 'list') {
           const article = articles[selected]
           if (article) setDetail(describeArticle(article))
         }
         return
       }
-      const line = input
-      setInput('')
+      const line = inputValue.current
+      edit('', 0)
       void submit(line)
       return
     }
-    if (key.backspace || key.delete) {
-      setInput((current) => current.slice(0, -1))
+    if (key.leftArrow) {
+      edit(inputValue.current, Math.max(0, cursorIndex.current - 1))
       return
     }
-    if (!key.ctrl && !key.meta && value) setInput((current) => current + value)
+    if (key.rightArrow) {
+      edit(inputValue.current, Math.min(Array.from(inputValue.current).length, cursorIndex.current + 1))
+      return
+    }
+    if (key.backspace) {
+      const chars = Array.from(inputValue.current)
+      if (cursorIndex.current > 0) {
+        chars.splice(cursorIndex.current - 1, 1)
+        edit(chars.join(''), cursorIndex.current - 1)
+      }
+      return
+    }
+    if (key.delete) {
+      const chars = Array.from(inputValue.current)
+      if (cursorIndex.current < chars.length) {
+        chars.splice(cursorIndex.current, 1)
+        edit(chars.join(''), cursorIndex.current)
+      }
+      return
+    }
+    if (!key.ctrl && !key.meta && value) {
+      const chars = Array.from(inputValue.current)
+      const insert = Array.from(value)
+      chars.splice(cursorIndex.current, 0, ...insert)
+      edit(chars.join(''), cursorIndex.current + insert.length)
+    }
   }, { isActive: process.stdin.isTTY === true })
 
   async function submit(line: string): Promise<void> {
@@ -296,7 +389,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
     const showDetails = rows >= 21
 
     return (
-      <Box flexDirection="column" paddingX={1} height={Math.max(12, rows - 1)}>
+      <Box ref={rootRef} flexDirection="column" paddingX={1} height={Math.max(12, rows - 1)}>
         <Box flexDirection="column" flexShrink={0}>
           <Text color="#3F3F46">{`┌${' '.repeat(Math.max(innerWidth - 2, 0))}┐`}</Text>
           <Box flexDirection="row" paddingX={1}>
@@ -337,9 +430,10 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
 
         <Box flexGrow={1} />
 
-        <Box marginTop={1} flexShrink={0}>
+        <Box ref={inputRef} marginTop={1} flexShrink={0}>
           <InputBox
             value={input}
+            cursor={cursor}
             placeholder={PLACEHOLDER}
             width={inputWidth}
             cursorOn={cursorOn}
@@ -366,7 +460,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
 
   function renderChat() {
     return (
-      <Box flexDirection="column" paddingX={1}>
+      <Box ref={rootRef} flexDirection="column" paddingX={1}>
         <Box>
           <Text bold color="#FFD95E">NAIWA-NEWS</Text>
           <Text dimColor>
@@ -398,9 +492,10 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
           </Box>
         ) : null}
 
-        <Box marginTop={1}>
+        <Box ref={inputRef} marginTop={1}>
           <InputBox
             value={input}
+            cursor={cursor}
             placeholder={PLACEHOLDER}
             width={inputWidth}
             cursorOn={cursorOn}
