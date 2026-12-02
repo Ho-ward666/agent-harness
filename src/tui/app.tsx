@@ -62,6 +62,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   const [selected, setSelected] = useState(0)
   const [mode, setMode] = useState<'chat' | 'list'>('chat')
   const [detail, setDetail] = useState<string | undefined>()
+  const [mouseMode, setMouseMode] = useState(false)
   const [input, setInput] = useState('')
   const [cursor, setCursor] = useState(0)
   const [busy, setBusy] = useState<string | undefined>()
@@ -125,19 +126,20 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   }, [busy !== undefined])
 
   useEffect(() => {
-    if (!stdout || !process.stdin.isTTY) return
+    if (!stdout || !process.stdin.isTTY || !mouseMode) return
     stdout.write('\x1b[?1000h\x1b[?1006h')
     return () => {
       stdout.write('\x1b[?1000l\x1b[?1006l')
     }
-  }, [stdout])
+  }, [stdout, mouseMode])
 
   useEffect(() => {
     if (!process.stdin.isTTY) return
     const onClick = (chunk: Buffer | string) => {
-      if (busy) return
+      if (busy || !mouseMode) return
       const click = parseMouseClick(chunk.toString())
       if (!click) return
+      setMouseMode(false)
 
       const boxWidth = Math.max(40, Math.min(columns - 4, 104))
       const available = Math.max(10, boxWidth - 8)
@@ -157,6 +159,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
     }
   }, [
     busy,
+    mouseMode,
     columns,
     windowSize.rows,
     rootMetrics.height,
@@ -178,6 +181,11 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
       return
     }
     if (busy) return
+
+    if (key.ctrl && value === 'g') {
+      setMouseMode((current) => !current)
+      return
+    }
 
     if (mode === 'list' && view === 'chat' && (key.upArrow || key.downArrow)) {
       const limit = Math.max(0, Math.min(articles.length, LIST_ROWS) - 1)
@@ -440,7 +448,9 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
             {...(busy ? { busy } : {})}
           />
         </Box>
-        <Text dimColor>Ctrl+C 退出 · /help 命令 · 输入问题直接对话</Text>
+        <Text dimColor>
+          {`Ctrl+C 退出 · /help 命令 · Ctrl+G 鼠标定位${mouseMode ? '（开）' : ''} · 输入问题直接对话`}
+        </Text>
       </Box>
     )
   }
@@ -505,7 +515,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
         <Text dimColor>
           {mode === 'list'
             ? '↑↓ 选择 · Enter 打开 · Esc 返回首页'
-            : 'Ctrl+C 退出 · Esc 返回首页 · /help 命令'}
+            : `Ctrl+C 退出 · Esc 返回首页 · Ctrl+G 鼠标定位${mouseMode ? '（开）' : ''} · /help 命令`}
         </Text>
       </Box>
     )
