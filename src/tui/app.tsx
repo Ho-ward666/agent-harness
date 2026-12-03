@@ -392,49 +392,55 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   const inputWidth = Math.max(40, Math.min(columns - 4, 104))
 
   function renderHome() {
-    const mascotWidth = pickMascotWidth(columns, rows)
     const innerWidth = Math.max(60, Math.min(columns - 2, 112))
     const showDetails = rows >= 21
+    const maxMascotWidth = Math.max(0, rows - 8)
+    let mascotWidth = Math.max(0, Math.min(pickMascotWidth(columns, rows), maxMascotWidth))
+    if (mascotWidth > 0 && innerWidth - mascotWidth - 2 < 62) mascotWidth = 0
+    const leftWidth = mascotWidth > 0 ? innerWidth - mascotWidth - 2 : innerWidth
 
     return (
       <Box ref={rootRef} flexDirection="column" paddingX={1} height={Math.max(12, rows - 1)}>
-        <Box flexDirection="column" flexShrink={0}>
-          <Text color="#3F3F46">{`┌${' '.repeat(Math.max(innerWidth - 2, 0))}┐`}</Text>
-          <Box flexDirection="row" paddingX={1}>
-            <Box flexDirection="column">
-              <Text color="#FFD95E">WELCOME TO</Text>
-              <BigText text="NAIWA-NEWS" />
-              <Text dimColor>Command-line interface</Text>
+        <Box flexDirection="row" flexShrink={0}>
+          <Box flexDirection="column" width={leftWidth} flexShrink={0}>
+            <Box flexDirection="column" flexShrink={0}>
+              <Text color="#3F3F46">{`┌${' '.repeat(Math.max(leftWidth - 2, 0))}┐`}</Text>
+              <Box flexDirection="column" paddingX={1}>
+                <Text color="#FFD95E">WELCOME TO</Text>
+                <BigText text="NAIWA-NEWS" />
+                <Text dimColor>Command-line interface</Text>
+              </Box>
+              <Text color="#3F3F46">{`└${' '.repeat(Math.max(leftWidth - 2, 0))}┘`}</Text>
             </Box>
-            {mascotWidth > 0 ? (
-              <Box marginLeft={2}>
-                <PixelArt pixels={resizePixels(COVER_PIXELS, mascotWidth)} />
+
+            {showDetails ? (
+              <Box marginTop={1} flexDirection="column" flexShrink={0}>
+                <Text>NAIWA-NEWS 汇总 AI、科技与金融的权威新闻：先给结论，再给来源。</Text>
+                <Box marginTop={1} flexDirection="column">
+                  <Text color="#7CC576">{`● 已启用 ${enabled} 个来源 · 近 24 小时 ${recent} 篇`}</Text>
+                  <Text color={model.configured ? '#7CC576' : undefined} dimColor={!model.configured}>
+                    {model.configured
+                      ? `● 模型 ${modelName} · ${model.provider}`
+                      : '○ 模型未配置，填写 key 后启用问答'}
+                  </Text>
+                </Box>
+                <Text dimColor>{`~/agent-harness · 累计 ${total} 篇`}</Text>
+              </Box>
+            ) : rows >= 14 ? (
+              <Box marginTop={1} flexShrink={0}>
+                <Text color="#7CC576">
+                  {`● ${enabled} 个来源 · 近 24 小时 ${recent} 篇 · ${modelName}`}
+                </Text>
               </Box>
             ) : null}
           </Box>
-          <Text color="#3F3F46">{`└${' '.repeat(Math.max(innerWidth - 2, 0))}┘`}</Text>
-        </Box>
 
-        {showDetails ? (
-          <Box marginTop={1} flexDirection="column" flexShrink={0}>
-            <Text>NAIWA-NEWS 汇总 AI、科技与金融的权威新闻：先给结论，再给来源。</Text>
-            <Box marginTop={1} flexDirection="column">
-              <Text color="#7CC576">{`● 已启用 ${enabled} 个来源 · 近 24 小时 ${recent} 篇`}</Text>
-              <Text color={model.configured ? '#7CC576' : undefined} dimColor={!model.configured}>
-                {model.configured
-                  ? `● 模型 ${modelName} · ${model.provider}`
-                  : '○ 模型未配置，填写 key 后启用问答'}
-              </Text>
+          {mascotWidth > 0 ? (
+            <Box marginLeft={2} flexShrink={0}>
+              <PixelArt pixels={resizePixels(COVER_PIXELS, mascotWidth)} />
             </Box>
-            <Text dimColor>{`~/agent-harness · 累计 ${total} 篇`}</Text>
-          </Box>
-        ) : rows >= 14 ? (
-          <Box marginTop={1} flexShrink={0}>
-            <Text color="#7CC576">
-              {`● ${enabled} 个来源 · 近 24 小时 ${recent} 篇 · ${modelName}`}
-            </Text>
-          </Box>
-        ) : null}
+          ) : null}
+        </Box>
 
         <Box flexGrow={1} />
 
