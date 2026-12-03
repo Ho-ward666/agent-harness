@@ -4,6 +4,7 @@ import { Scope } from '../src/core/scope/index.js'
 import { ToolRegistry } from '../src/core/tools/index.js'
 import { WebSearchPlugin, WebSearchService } from '../src/plugin/web-search/index.js'
 import type { WebSearchProvider, WebSearchResult } from '../src/plugin/web-search/index.js'
+import { parseResults as parseBilibili } from '../src/plugin/web-search/bilibili.js'
 
 test('WebSearchPlugin registers and executes a scoped web_search tool', async () => {
   const provider: WebSearchProvider = {
@@ -222,4 +223,22 @@ test('WebSearchService caches identical queries for ten minutes', async () => {
   assert.equal(first.cached, undefined)
   assert.equal(second.cached, true)
   assert.deepEqual(second.results, first.results)
+})
+
+test('Bilibili search results expose video titles and links', () => {
+  const results = parseBilibili(`
+    <div class="bili-video-card">
+      <a href="//www.bilibili.com/video/BV1w4421A7n6/">
+        <h3 class="bili-video-card__info--tit" title="想你了，牢大冰红茶">想你了，牢大冰红茶</h3>
+      </a>
+      <span class="bili-video-card__info--author">土夹子</span>
+      <span class="bili-video-card__info--date">2024年2月4日</span>
+    </div>
+  `)
+
+  assert.deepEqual(results, [{
+    title: '想你了，牢大冰红茶',
+    url: 'https://www.bilibili.com/video/BV1w4421A7n6/',
+    snippet: '土夹子 · 2024年2月4日',
+  }])
 })

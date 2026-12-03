@@ -267,7 +267,7 @@ pnpm tui
 | `NEWS_AGENT_MODEL` / `OPENAI_MODEL` / `ANTHROPIC_MODEL` | 随 provider | 模型名称 |
 | `NEWS_AGENT_MODELS` | 仅当前模型 | `/model` 可切换的模型列表，逗号分隔 |
 | `NEWS_AGENT_BASE_URL` / `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` | 随 provider | 兼容接口根地址 |
-| `WEB_SEARCH_BACKENDS` | `bing,sogou,so` | `web_search` 的搜索后端，逗号分隔；可选 `bing`、`sogou`、`so`、`duckduckgo`；反爬或超时的后端会标记失败，其余结果照常融合 |
+| `WEB_SEARCH_BACKENDS` | `bing,sogou,so,bilibili` | `web_search` 的搜索后端，逗号分隔；可选 `bing`、`sogou`、`so`、`bilibili`、`duckduckgo`；反爬或超时的后端会标记失败，其余结果照常融合 |
 | `AGENT_MAX_TOOL_CALLS` | `50` | 每轮对话的工具调用上限 |
 | `AGENT_MAX_STEPS` | `24` | 每轮对话的模型步骤上限 |
 | `AGENT_MAX_TURN_MS` | `180000` | 每轮对话的墙钟上限（毫秒）；超时后强制用现有证据收尾 |
