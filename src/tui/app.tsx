@@ -27,7 +27,7 @@ export interface AppProps {
   readonly runtime: NewsRuntime
   readonly askAgent: (
     question: string,
-    onUpdate: (text: string) => void,
+    onAssistant: (text: string) => void,
     onTool: (activity: ToolActivity) => void,
   ) => Promise<string>
   readonly cancelAgent: () => void
@@ -57,7 +57,6 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
 
   const [view, setView] = useState<'home' | 'chat'>('home')
   const [entries, setEntries] = useState<Entry[]>([])
-  const [live, setLive] = useState<{ readonly id: string; readonly text: string } | undefined>()
   const [articles, setArticles] = useState<StoredArticle[]>([])
   const [selected, setSelected] = useState(0)
   const [mode, setMode] = useState<'chat' | 'list'>('chat')
@@ -256,23 +255,22 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
         return
       }
       push('user', command.text)
-      const liveId = `entry-${counter.current++}`
-      setLive({ id: liveId, text: '' })
       setToolCount(0)
       setBusy('思考中')
+      let sawAssistant = false
       try {
         const answer = await askAgent(command.text, (text) => {
-          setLive((current) => current && current.text === text ? current : { id: liveId, text })
+          sawAssistant = true
+          push('assistant', text)
         }, (activity) => {
           push('tool', formatToolActivity(activity))
           if (activity.phase === 'call') setToolCount((current) => current + 1)
           setBusy(activity.phase === 'call' ? `调用 ${activity.name}` : '思考中')
         })
-        push('assistant', answer)
+        if (!sawAssistant) push('assistant', answer)
       } catch (error) {
         push('assistant', `请求失败：${messageOf(error)}`)
       } finally {
-        setLive(undefined)
         setBusy(undefined)
       }
       return
@@ -486,12 +484,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
         </Box>
 
         <Box flexDirection="column" marginTop={1}>
-          {mode === 'list' ? renderList() : live ? (
-            <EntryLine
-              entry={{ id: live.id, role: 'assistant', text: live.text }}
-              maxLines={Math.max(4, Math.min(12, rows - 14))}
-            />
-          ) : entries.length === 0 ? (
+          {mode === 'list' ? renderList() : entries.length === 0 ? (
             <Text dimColor>还没有对话。输入问题，或 /news 查看已采集新闻。</Text>
           ) : null}
         </Box>

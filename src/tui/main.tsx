@@ -79,14 +79,16 @@ async function createAgent(): Promise<AgentHandle> {
 
 async function askAgent(
   question: string,
-  onUpdate: (text: string) => void,
+  onAssistant: (text: string) => void,
   onTool: (activity: ToolActivity) => void,
 ): Promise<string> {
   const session = handle.agent.session
   const since = session.snapshot().length
   const unsubscribe = session.subscribe((event) => {
     if (event.seq < since) return
-    if (event.type === 'tool/call') {
+    if (event.type === 'assistant/message') {
+      onAssistant(event.message.content)
+    } else if (event.type === 'tool/call') {
       onTool({
         phase: 'call',
         name: event.call.name,
@@ -112,16 +114,10 @@ async function askAgent(
     }
   })
 
-  const timer = setInterval(() => {
-    const text = assistantTextSince(session, since)
-    if (text) onUpdate(`${text}\n\n…（运行中）`)
-  }, 200)
-
   try {
     await handle.agent.followup(question)
     return assistantTextSince(session, since) ?? 'Agent 没有返回内容。'
   } finally {
-    clearInterval(timer)
     unsubscribe()
   }
 }
