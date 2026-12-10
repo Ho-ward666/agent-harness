@@ -66,12 +66,14 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   const [cursor, setCursor] = useState(0)
   const [busy, setBusy] = useState<string | undefined>()
   const [elapsed, setElapsed] = useState(0)
+  const [toolAge, setToolAge] = useState(0)
   const [toolCount, setToolCount] = useState(0)
   const [cursorOn, setCursorOn] = useState(true)
   const [modelName, setModelName] = useState(model.name)
   const controller = useRef<AbortController | undefined>(undefined)
   const counter = useRef(0)
   const busySince = useRef(0)
+  const toolSince = useRef(0)
   const rootRef = useRef<DOMElement | null>(null)
   const inputRef = useRef<DOMElement | null>(null)
   const rootMetrics = useBoxMetrics(rootRef)
@@ -114,12 +116,17 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
   useEffect(() => {
     if (!busy) {
       busySince.current = 0
+      toolSince.current = 0
       setElapsed(0)
+      setToolAge(0)
       return
     }
     if (busySince.current === 0) busySince.current = Date.now()
     const timer = setInterval(() => {
       setElapsed(Math.floor((Date.now() - busySince.current) / 1000))
+      if (toolSince.current > 0) {
+        setToolAge(Math.floor((Date.now() - toolSince.current) / 1000))
+      }
     }, 1000)
     return () => clearInterval(timer)
   }, [busy !== undefined])
@@ -264,8 +271,16 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
           push('assistant', text)
         }, (activity) => {
           push('tool', formatToolActivity(activity))
-          if (activity.phase === 'call') setToolCount((current) => current + 1)
-          setBusy(activity.phase === 'call' ? `调用 ${activity.name}` : '思考中')
+          if (activity.phase === 'call') {
+            setToolCount((current) => current + 1)
+            toolSince.current = Date.now()
+            setToolAge(0)
+            setBusy(`调用 ${activity.name}`)
+          } else {
+            toolSince.current = 0
+            setToolAge(0)
+            setBusy('思考中')
+          }
         })
         if (!sawAssistant) push('assistant', answer)
       } catch (error) {
@@ -449,7 +464,7 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
             placeholder={PLACEHOLDER}
             width={inputWidth}
             cursorOn={cursorOn}
-            {...(busy ? { busy } : {})}
+            {...(busy ? { busy: `${busy}${toolAge > 0 ? ` ${toolAge}s` : ''}` } : {})}
           />
         </Box>
         <Text dimColor>
@@ -479,7 +494,9 @@ export function App({ runtime, askAgent, cancelAgent, model, switchModel }: AppP
           <Text bold color="#FFD95E">NAIWA-NEWS</Text>
           <Text dimColor>
             {`  ${enabled} sources · ${recent} in 24h · ${busy ?? 'idle'}`
-              + (busy ? ` · ${elapsed}s · 工具 ${toolCount}` : '')}
+              + (busy
+                ? ` · ${elapsed}s · 工具 ${toolCount}${toolAge > 0 ? ` · 等待 ${toolAge}s` : ''}`
+                : '')}
           </Text>
         </Box>
 
