@@ -1,0 +1,51 @@
+# Harness Bench Agent
+
+`bin/harness-agent` 是 Harness Bench Runner 的 Headless Agent 适配器。它使用本项目
+已有的 `AgentLoop`、`web_search` 与 `web_fetch`，每次启动只处理一道题。
+
+## 命令协议
+
+Runner 固定传入六个参数：
+
+```text
+harness-agent --baseurl <模型地址> --key <临时凭据> prompt <完整提示词>
+```
+
+适配器向 `<模型地址>/chat/completions` 发送 OpenAI 兼容请求，凭据只放在
+`Authorization: Bearer` 头中，不写入输出或轨迹。
+
+## 输出
+
+最终答案写到 stdout 的 `<hb_result>` 标记内：
+
+```json
+{
+  "answer": "最终答案",
+  "outputs": [],
+  "trace": "/绝对路径/harness-trace.jsonl"
+}
+```
+
+轨迹文件按 Harness Bench 要求逐行写入 `seq`、`turn`、`time`、`role` 与消息内容；
+工具调用附带 `name`、`arguments`、`result` 和 `end_time`。
+
+## 配置
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `SERPER_API_KEY` | 无 | `web_search` 的 Serper 密钥，从项目 `.env` 读取 |
+| `HARNESS_BENCH_MODEL` | 自动探测 | 覆盖平台模型 ID |
+| `HARNESS_BENCH_MAX_STEPS` | `24` | 每题模型步数上限 |
+| `HARNESS_BENCH_MAX_TOOL_CALLS` | `40` | 每题工具调用上限 |
+| `HARNESS_BENCH_TURN_MS` | `140000` | 每题墙钟上限，为平台默认的 180 秒留出收尾时间 |
+
+## 自测
+
+在空目录启动一个 OpenAI 兼容测试服务，然后执行：
+
+```bash
+harness-agent --baseurl http://127.0.0.1:8000/v1 --key test-key prompt "你好"
+```
+
+确认 stdout 只有一组 `<hb_result>` 标记，JSON 内的 `trace` 文件可读，且轨迹中没有
+测试凭据。

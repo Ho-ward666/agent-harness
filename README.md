@@ -6,6 +6,7 @@
 
 ```text
 agent-harness/
+├── bin/               # 可直接执行的入口脚本
 ├── .local/            # 本地工具与运行时数据
 ├── docs/              # 架构与教程
 ├── src/
@@ -30,6 +31,7 @@ agent-harness/
 │   │   ├── news-store/    # SQLite 持久化、去重与事件聚类
 │   │   └── news-agent/    # 新闻工具、简报与模型适配
 │   ├── news/              # 采集流水线
+│   ├── bench/             # Harness Bench Headless Agent 适配器
 │   ├── tui/               # Ink 终端界面
 │   ├── utils/
 │   ├── env.d.ts
@@ -88,6 +90,28 @@ webFetch.install(tools, agent.scope)
 ```
 
 `pnpm tui` 的对话 Agent 只安装 `web_search` 和 `web_fetch`。直接输入问题后，Agent 先联网检索，再按需打开原文核实；对话区用 `→ web_search`、`← web_fetch` 这样的行实时披露每次工具调用与结果。已采集新闻仍可通过 `/news`、`/brief`、`/sources` 等命令查看。
+
+## Harness Bench 跑分
+
+`bin/harness-agent` 把本项目包装成 Harness Bench 要求的 Headless Agent：接收
+`--baseurl`、`--key` 与 `prompt`，调用平台模型完成检索，最后在 stdout 输出
+`<hb_result>` JSON，并把轨迹写入本题工作目录的 `harness-trace.jsonl`。
+
+先安装 Runner 并用网页账户的私有 User ID 登录：
+
+```bash
+harness-bench login https://bench.ainami.tech:3071
+```
+
+再运行 WebSearch Bench：
+
+```bash
+harness-bench run --data-id websearch-bench@v1 -- harness-agent
+```
+
+`harness-agent` 会从项目 `.env` 读取 `SERPER_API_KEY`。平台模型 ID 默认从
+`/models` 自动探测，也可用 `HARNESS_BENCH_MODEL` 覆盖。协议细节见
+[docs/bench-agent.md](docs/bench-agent.md)。
 
 ## 新闻 Agent
 

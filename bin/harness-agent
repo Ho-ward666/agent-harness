@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+exec node --import "$root/node_modules/tsx/dist/loader.mjs" "$root/src/bench/main.ts" "$@"

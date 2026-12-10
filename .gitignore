@@ -7,3 +7,4 @@ coverage/
 
 .local/*
 !.local/README.md
+harness-trace.jsonl

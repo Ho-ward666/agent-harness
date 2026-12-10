@@ -8,6 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "bench:agent": "tsx src/bench/main.ts",
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "news": "tsx src/news-cli.ts",
