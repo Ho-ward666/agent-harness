@@ -5,6 +5,7 @@ import { ToolRegistry } from '../src/core/tools/index.js'
 import { WebSearchPlugin, WebSearchService } from '../src/plugin/web-search/index.js'
 import type { WebSearchProvider, WebSearchResult } from '../src/plugin/web-search/index.js'
 import { parseResults as parseBilibili } from '../src/plugin/web-search/bilibili.js'
+import { SerperSearchProvider, parseResults as parseSerper } from '../src/plugin/web-search/serper.js'
 
 test('WebSearchPlugin registers and executes a scoped web_search tool', async () => {
   const provider: WebSearchProvider = {
@@ -241,4 +242,54 @@ test('Bilibili search results expose video titles and links', () => {
     url: 'https://www.bilibili.com/video/BV1w4421A7n6/',
     snippet: '土夹子 · 2024年2月4日',
   }])
+})
+
+test('Serper search sends the API key and parses organic results', async () => {
+  const originalFetch = globalThis.fetch
+  let seenUrl = ''
+  let seenInit: RequestInit | undefined
+  globalThis.fetch = (async (input, init) => {
+    seenUrl = String(input)
+    seenInit = init
+    return new Response(JSON.stringify({
+      organic: [
+        { title: 'Agent Harness', link: 'https://example.com/a', snippet: 'first' },
+        { title: 'Ignored', snippet: 'missing link' },
+        { title: 'Second', link: 'https://example.com/b', snippet: 'second' },
+      ],
+    }), { status: 200 })
+  }) as typeof fetch
+
+  try {
+    const provider = new SerperSearchProvider({ apiKey: 'test-key' })
+    const results = await provider.search({ query: 'agent harness', limit: 2 })
+
+    assert.equal(seenUrl, 'https://google.serper.dev/search')
+    assert.equal((seenInit?.headers as Record<string, string>)['x-api-key'], 'test-key')
+    assert.deepEqual(JSON.parse(String(seenInit?.body)), { q: 'agent harness', num: 2 })
+    assert.deepEqual(results, [
+      { title: 'Agent Harness', url: 'https://example.com/a', snippet: 'first' },
+      { title: 'Second', url: 'https://example.com/b', snippet: 'second' },
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('Serper search rejects calls without an API key', async () => {
+  const provider = new SerperSearchProvider({ apiKey: ' ' })
+  await assert.rejects(
+    provider.search({ query: 'agent harness', limit: 2 }),
+    /SERPER_API_KEY/,
+  )
+})
+
+test('Serper parser keeps only results with titles and links', () => {
+  assert.deepEqual(parseSerper({
+    organic: [
+      { title: 'A', link: 'https://a.example', snippet: 'a' },
+      { title: 'No link' },
+      { link: 'https://no-title.example' },
+    ],
+  }), [{ title: 'A', url: 'https://a.example', snippet: 'a' }])
 })

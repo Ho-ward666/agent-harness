@@ -1,10 +1,11 @@
 export {
-  DuckDuckGoSearchProvider,
+  SerperSearchProvider,
   WebSearchPlugin,
   WebSearchService,
 } from './web-search/index.js'
 export type {
   FusedSearchResult,
+  SerperSearchProviderOptions,
   WebSearchBackendStatus,
   WebSearchOptions,
   WebSearchPluginOptions,

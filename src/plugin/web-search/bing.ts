@@ -11,7 +11,7 @@ const HEADERS = {
   'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
 }
 
-/** Bing's mainland endpoint works where DuckDuckGo is often unreachable. */
+/** Bing's mainland endpoint complements Google-backed Serper where Google is unreachable. */
 export class BingSearchProvider implements WebSearchProvider {
   readonly name = 'bing'
 

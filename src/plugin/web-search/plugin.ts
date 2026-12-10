@@ -3,7 +3,7 @@ import { defineTool } from '../../core/tools/index.js'
 import type { ToolRegistry } from '../../core/tools/index.js'
 import { BingSearchProvider } from './bing.js'
 import { BilibiliSearchProvider } from './bilibili.js'
-import { DuckDuckGoSearchProvider } from './duckduckgo.js'
+import { SerperSearchProvider } from './serper.js'
 import { WebSearchService } from './service.js'
 import { SoSearchProvider } from './so.js'
 import { SogouSearchProvider } from './sogou.js'
@@ -69,7 +69,7 @@ export class WebSearchPlugin {
 }
 
 function defaultProviders(): WebSearchProvider[] {
-  const configured = (process.env.WEB_SEARCH_BACKENDS ?? 'bing,sogou,so,bilibili')
+  const configured = (process.env.WEB_SEARCH_BACKENDS ?? 'serper,bing,sogou,so,bilibili')
     .split(',')
     .map((name) => name.trim().toLowerCase())
     .filter((name) => name.length > 0)
@@ -80,10 +80,10 @@ function defaultProviders(): WebSearchProvider[] {
     else if (name === 'bilibili' || name === 'b站') providers.push(new BilibiliSearchProvider())
     else if (name === 'so' || name === '360') providers.push(new SoSearchProvider())
     else if (name === 'sogou') providers.push(new SogouSearchProvider())
-    else if (name === 'duckduckgo') providers.push(new DuckDuckGoSearchProvider())
+    else if (name === 'serper') providers.push(new SerperSearchProvider())
   }
 
   return providers.length > 0
     ? providers
-    : [new BingSearchProvider(), new SogouSearchProvider(), new SoSearchProvider(), new BilibiliSearchProvider()]
+    : [new SerperSearchProvider(), new BingSearchProvider(), new SogouSearchProvider(), new SoSearchProvider(), new BilibiliSearchProvider()]
 }

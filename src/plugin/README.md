@@ -7,7 +7,7 @@ plugin/
 └── web-search/
     ├── plugin.ts       # 安装生命周期与 web_search 工具
     ├── service.ts      # 查询校验与结果数量限制
-    ├── duckduckgo.ts   # 默认搜索 provider
+    ├── serper.ts       # Serper（Google 搜索 API）provider
     └── types.ts        # provider 与结果协议
 ```
 
