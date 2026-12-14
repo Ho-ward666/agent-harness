@@ -196,6 +196,12 @@ function benchPromptHints(prompt: string): string {
   if (/(最早.*提出|提出者|起源|出处)/.test(prompt)) {
     hints.push('这是出处/提出者题：确认整句或整个观点的归属，不要把相邻子概念的提出者拼成整句作者。')
   }
+  if (/(业绩|财报|财务|营收|收入|利润|亏损|开支|费用|成本|资产|负债|现金流|美元|港元|人民币|million|thousand|billion)/i.test(prompt)) {
+    hints.push(
+      '这是财务/金额题：优先官方新闻稿或财报摘要表，核对指标行名、本期/上期、币种和单位；'
+      + '至少用第二个来源复核，不要把相邻行或上期值当作答案。',
+    )
+  }
   return hints.join('\n')
 }
 
