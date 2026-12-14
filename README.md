@@ -100,7 +100,8 @@ webFetch.install(tools, agent.scope)
 先安装 Runner 并用网页账户的私有 User ID 登录：
 
 ```bash
-harness-bench login https://bench.ainami.tech:3071
+harness-bench login https://bench.ainami.tech:3072
+harness-bench list
 ```
 
 再运行 WebSearch Bench：
