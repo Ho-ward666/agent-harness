@@ -186,7 +186,7 @@ function benchPromptHints(prompt: string): string {
   if (/(截至|截止|as of)/i.test(prompt) && /(多少|数量|回答数|粉丝|关注|赞同|排名|价格)/.test(prompt)) {
     hints.push(
       '这是截止日期统计题：搜索词必须包含完整截止日期，并搜索与日期匹配的旧快照或归档，不要直接采用当前主页的最大值。'
-      + '看到个人主页 URL 后提取 /people/<handle> 的 handle，再用“姓名 handle 指标 日期”补搜一次；'
+      + '看到个人主页 URL 后提取 /people/<handle> 的 handle，再用不带引号的“姓名 handle 指标 YYYY年MM月DD日 平台”补搜一次；'
       + '社交主页统计同时搜索 asks、answers 子页，并用赞同数/时间判断快照先后。',
     )
   }
