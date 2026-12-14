@@ -33,8 +33,16 @@ async function main(): Promise<void> {
   const sessions = new SessionStore()
   const systemPrompt = new SystemPrompt()
   const tools = new ToolRegistry()
-  const webSearch = new WebSearchPlugin()
-  const webFetch = new WebFetchPlugin()
+  const webSearch = new WebSearchPlugin({
+    rejectDuplicates: true,
+    compact: true,
+    defaultLimit: 5,
+  })
+  const webFetch = new WebFetchPlugin({
+    rejectDuplicates: true,
+    compact: true,
+    defaultMaxChars: 4_000,
+  })
   const model = await resolveModel(args.baseUrl, args.apiKey, platformFetch)
   debugLog('model', { model })
   const llm = new OpenAiLlmAdapter({
@@ -51,14 +59,18 @@ async function main(): Promise<void> {
     text: BENCH_SYSTEM_PROMPT,
   })
 
+  const preflight = args.prompt.includes('runner-preflight.png')
   const loop = new AgentLoop(sessions, {
     llm,
     systemPrompt,
     tools,
-    maxSteps: positiveEnv('HARNESS_BENCH_MAX_STEPS', 24),
-    maxToolCalls: positiveEnv('HARNESS_BENCH_MAX_TOOL_CALLS', 40),
+    maxSteps: positiveEnv('HARNESS_BENCH_MAX_STEPS', preflight ? 8 : 16),
+    maxToolCalls: positiveEnv('HARNESS_BENCH_MAX_TOOL_CALLS', preflight ? 8 : 12),
     finalizeOnBudget: true,
-    maxTurnMs: positiveEnv('HARNESS_BENCH_TURN_MS', 140_000),
+    finalizeInstruction:
+      '检索预算已用尽。不要调用工具，基于已有证据直接作答。严格遵守题目要求的输出格式；'
+      + '题目要求只返回某格式时，只输出该格式本身，不要解释、来源或 Markdown。',
+    maxTurnMs: positiveEnv('HARNESS_BENCH_TURN_MS', preflight ? 50_000 : 130_000),
   })
   const agents = new AgentRegistry(loop)
   const handle = await agents.create({

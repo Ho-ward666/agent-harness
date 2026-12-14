@@ -293,3 +293,44 @@ test('Serper parser keeps only results with titles and links', () => {
     ],
   }), [{ title: 'A', url: 'https://a.example', snippet: 'a' }])
 })
+
+test('web_search compact mode rejects duplicate queries', async () => {
+  let calls = 0
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  new WebSearchPlugin({
+    provider: {
+      name: 'capture',
+      async search(request) {
+        calls += 1
+        assert.equal(request.limit, 5)
+        return [{ title: 'A', url: 'https://a.example', snippet: 'a' }]
+      },
+    },
+    rejectDuplicates: true,
+    compact: true,
+    defaultLimit: 5,
+  }).install(tools, scope)
+
+  const context = { scope, signal: new AbortController().signal }
+  try {
+    const first = await tools.execute({
+      id: 'compact-1',
+      name: 'web_search',
+      arguments: { query: 'same query' },
+    }, context)
+    const firstPayload = JSON.parse(first.content) as { results: { score?: number }[] }
+    assert.equal(firstPayload.results[0]?.score, undefined)
+    const callsAfterFirst = calls
+
+    const second = await tools.execute({
+      id: 'compact-2',
+      name: 'web_search',
+      arguments: { query: 'same query' },
+    }, context)
+    assert.equal((JSON.parse(second.content) as { duplicate?: boolean }).duplicate, true)
+    assert.equal(calls, callsAfterFirst)
+  } finally {
+    await scope.dispose()
+  }
+})

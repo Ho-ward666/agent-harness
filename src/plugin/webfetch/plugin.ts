@@ -10,6 +10,9 @@ const MAX_CHARS_LIMIT = 30_000
 
 export interface WebFetchPluginOptions {
   readonly fetcher?: WebFetch
+  readonly defaultMaxChars?: number
+  readonly rejectDuplicates?: boolean
+  readonly compact?: boolean
 }
 
 /**
@@ -22,14 +25,18 @@ export class WebFetchPlugin {
 
   private readonly fetcher: WebFetch
   private readonly failedHosts = new Map<string, number>()
+  private readonly options: WebFetchPluginOptions
 
   constructor(options: WebFetchPluginOptions = {}) {
+    this.options = options
     this.fetcher = options.fetcher ?? new WebFetch()
   }
 
   install(tools: ToolRegistry, scope?: Scope): () => void {
     const fetcher = this.fetcher
     const failedHosts = this.failedHosts
+    const options = this.options
+    const seenUrls = new Set<string>()
 
     return tools.register(defineTool({
       name: 'web_fetch',
@@ -49,7 +56,18 @@ export class WebFetchPlugin {
         },
       },
       async execute(args: { url: string; maxChars?: number }, context) {
-        const maxChars = Math.max(500, Math.min(args.maxChars ?? DEFAULT_MAX_CHARS, MAX_CHARS_LIMIT))
+        const maxChars = Math.max(
+          500,
+          Math.min(args.maxChars ?? options.defaultMaxChars ?? DEFAULT_MAX_CHARS, MAX_CHARS_LIMIT),
+        )
+        const key = normalizedUrl(args.url)
+        if (options.rejectDuplicates && seenUrls.has(key)) {
+          return {
+            url: args.url,
+            duplicate: true,
+            message: 'This URL was already fetched. Use the earlier result or choose a different source.',
+          }
+        }
         const host = hostKey(args.url)
         const failedUntil = failedHosts.get(host)
         if (failedUntil && failedUntil > Date.now()) {
@@ -61,8 +79,9 @@ export class WebFetchPlugin {
             signal: context.signal,
             accept: 'text/html,application/xhtml+xml,application/json;q=0.9,text/plain;q=0.8,*/*;q=0.5',
           })
+          seenUrls.add(key)
           if (isBinaryMedia(page.contentType, page.finalUrl)) {
-            return {
+            const result = {
               url: page.finalUrl,
               statusCode: page.statusCode,
               contentType: page.contentType,
@@ -73,6 +92,7 @@ export class WebFetchPlugin {
               text: '',
               note: '二进制媒体文件，已确认可访问；直接使用 url 字段。',
             }
+            return options.compact ? compactPage(result) : result
           }
 
           const markup = /html|xml/i.test(page.contentType)
@@ -83,7 +103,7 @@ export class WebFetchPlugin {
           const mediaIndex = mediaSummary(media)
           const body = text.slice(0, maxChars)
 
-          return {
+          const result = {
             url: page.finalUrl,
             statusCode: page.statusCode,
             contentType: page.contentType,
@@ -102,6 +122,7 @@ export class WebFetchPlugin {
               ? { note: '页面正文抽取为空，可能需要 JavaScript 渲染，可改用其他来源。' }
               : {}),
           }
+          return options.compact ? compactPage(result) : result
         } catch (error) {
           if (error instanceof WebFetchError) {
             if (error.code === 'network' || error.code === 'timeout' || error.code === 'blocked-by-robots') {
@@ -216,4 +237,21 @@ function hostKey(rawUrl: string): string {
   } catch {
     return rawUrl
   }
+}
+
+function normalizedUrl(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl)
+    url.hash = ''
+    return url.toString()
+  } catch {
+    return rawUrl
+  }
+}
+
+function compactPage(page: Record<string, unknown>): Record<string, unknown> {
+  const fields = ['url', 'statusCode', 'title', 'publishedAt', 'text', 'truncated', 'note', 'binary']
+  return Object.fromEntries(fields.flatMap((field) => (
+    page[field] === undefined ? [] : [[field, page[field]]]
+  )))
 }

@@ -39,12 +39,15 @@ Runner 启动时会注入临时代理与 CA。适配器检测到 `HTTPS_PROXY` /
 | --- | --- | --- |
 | `SERPER_API_KEY` | 无 | `web_search` 的 Serper 密钥，从项目 `.env` 读取 |
 | `HARNESS_BENCH_MODEL` | 自动探测 | 覆盖平台模型 ID |
-| `HARNESS_BENCH_MAX_STEPS` | `24` | 每题模型步数上限 |
-| `HARNESS_BENCH_MAX_TOOL_CALLS` | `40` | 每题工具调用上限 |
-| `HARNESS_BENCH_TURN_MS` | `140000` | 每题墙钟上限，为平台默认的 180 秒留出收尾时间 |
+| `HARNESS_BENCH_MAX_STEPS` | `16` | 每题模型步数上限；预检为 `8` |
+| `HARNESS_BENCH_MAX_TOOL_CALLS` | `12` | 每题工具调用上限；预检为 `8` |
+| `HARNESS_BENCH_TURN_MS` | `130000` | 每题墙钟上限；预检为 `50000` |
 
 首次运行会展示网络检查说明并要求输入 `y`。确认接受检查后，自动化运行可设置
 `HARNESS_BENCH_ALLOW_INSPECTION=1`；该变量不会传给 Agent。
+
+`web_search` 默认只返回 5 条结果，重复查询直接拒绝；`web_fetch` 默认最多返回
+4000 字符并拒绝重复 URL，减少上下文膨胀和无效搜索。
 
 ## 自测
 

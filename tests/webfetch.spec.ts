@@ -262,3 +262,38 @@ test('WebFetchPlugin reports binary media without dumping bytes into text', asyn
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
+
+test('WebFetchPlugin compact mode rejects duplicate URLs', async () => {
+  const { server, origin, hits } = await startServer()
+  const tools = new ToolRegistry()
+  const scope = new Scope()
+  new WebFetchPlugin({
+    fetcher: new WebFetch({ allowPrivateHosts: true, respectRobots: false }),
+    compact: true,
+    rejectDuplicates: true,
+    defaultMaxChars: 1000,
+  }).install(tools, scope)
+
+  const context = { scope, signal: new AbortController().signal }
+  try {
+    const first = await tools.execute({
+      id: 'compact-fetch-1',
+      name: 'web_fetch',
+      arguments: { url: `${origin}/page` },
+    }, context)
+    const page = JSON.parse(first.content) as { text: string; bytes?: number }
+    assert.match(page.text, /Hello from the test server/)
+    assert.equal(page.bytes, undefined)
+
+    const second = await tools.execute({
+      id: 'compact-fetch-2',
+      name: 'web_fetch',
+      arguments: { url: `${origin}/page` },
+    }, context)
+    assert.equal((JSON.parse(second.content) as { duplicate?: boolean }).duplicate, true)
+    assert.equal(hits(), 1)
+  } finally {
+    await scope.dispose()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})

@@ -12,14 +12,21 @@ import type { WebSearchProvider } from './types.js'
 export interface WebSearchPluginOptions {
   readonly provider?: WebSearchProvider
   readonly providers?: readonly WebSearchProvider[]
+  /** Skip exact repeat queries after the first search. */
+  readonly rejectDuplicates?: boolean
+  /** Return only titles, URLs, snippets and backend status. */
+  readonly compact?: boolean
+  readonly defaultLimit?: number
 }
 
 export class WebSearchPlugin {
   readonly name = 'web-search'
 
   private readonly service: WebSearchService
+  private readonly options: WebSearchPluginOptions
 
   constructor(options: WebSearchPluginOptions = {}) {
+    this.options = options
     const providers = options.providers
       ?? (options.provider ? [options.provider] : defaultProviders())
     this.service = new WebSearchService(providers)
@@ -27,6 +34,8 @@ export class WebSearchPlugin {
 
   install(tools: ToolRegistry, scope?: Scope): () => void {
     const service = this.service
+    const options = this.options
+    const seen = new Set<string>()
 
     return tools.register(defineTool({
       name: 'web_search',
@@ -57,15 +66,41 @@ export class WebSearchPlugin {
         const fallbackQuery = phrase && phrase !== args.query.trim()
           ? (site ? `site:${site} ${phrase}` : phrase)
           : undefined
+        const key = query.trim().toLowerCase().replace(/\s+/g, ' ')
+        if (options.rejectDuplicates && seen.has(key)) {
+          return {
+            query: args.query,
+            site,
+            duplicate: true,
+            message: 'This exact query was already searched. Use the earlier results or try a materially different query.',
+          }
+        }
+        seen.add(key)
         const report = await service.search(query, {
-          limit: args.limit,
+          limit: args.limit ?? options.defaultLimit,
           signal: context.signal,
           ...(fallbackQuery ? { fallbackQuery } : {}),
         })
-        return { ...report, query: args.query, site }
+        if (!options.compact) return { ...report, query: args.query, site }
+        return {
+          query: args.query,
+          site,
+          results: report.results.map(({ title, url, snippet }) => ({ title, url, snippet })),
+          backends: report.backends.map(({ name, status, results, error }) => ({
+            name,
+            status,
+            results,
+            ...(error ? { error: clip(error, 160) } : {}),
+          })),
+          ...(report.cached ? { cached: true } : {}),
+        }
       },
     }), scope)
   }
+}
+
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
 function defaultProviders(): WebSearchProvider[] {

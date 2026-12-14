@@ -29,6 +29,8 @@ export interface AgentLoopOptions {
   readonly maxToolCalls?: number
   /** When the step or tool budget runs out, ask the model for a final answer without tools. */
   readonly finalizeOnBudget?: boolean
+  /** Replaces the default instruction used by `finalizeOnBudget`. */
+  readonly finalizeInstruction?: string
   /** Wall-clock limit for one turn; 0 or undefined disables it. */
   readonly maxTurnMs?: number
 }
@@ -57,6 +59,7 @@ class LocalAgent implements Agent {
     private readonly maxSteps: number,
     private readonly maxToolCalls: number | undefined,
     private readonly finalizeOnBudget: boolean,
+    private readonly finalizeInstruction: string | undefined,
     private readonly maxTurnMs: number,
     private readonly onStatus: (status: AgentStatus) => void,
   ) {}
@@ -258,9 +261,11 @@ class LocalAgent implements Agent {
       id: createId('message'),
       role: 'user',
       content: `原始问题：${question}\n\n`
-        + '检索预算已用尽。以下仅为本轮工具结果的压缩摘要，不要再调用任何工具，'
-        + '直接基于这些证据给出最终回答：先给结论，再列来源链接与发布时间；'
-        + `证据不足时说明缺口和最接近的线索。\n\n${evidence || '（本轮没有可用的工具结果）'}`,
+        + (this.finalizeInstruction
+          ?? '检索预算已用尽。以下仅为本轮工具结果的压缩摘要，不要再调用任何工具，'
+            + '直接基于这些证据给出最终回答：先给结论，再列来源链接与发布时间；'
+            + '证据不足时说明缺口和最接近的线索。')
+        + `\n\n${evidence || '（本轮没有可用的工具结果）'}`,
       createdAt: Date.now(),
     }
 
@@ -349,6 +354,7 @@ export class AgentLoop implements AgentFactory {
   private readonly maxSteps: number
   private readonly maxToolCalls: number | undefined
   private readonly finalizeOnBudget: boolean
+  private readonly finalizeInstruction: string | undefined
   private readonly maxTurnMs: number
 
   constructor(
@@ -363,6 +369,7 @@ export class AgentLoop implements AgentFactory {
       ? options.maxToolCalls
       : undefined
     this.finalizeOnBudget = options.finalizeOnBudget ?? false
+    this.finalizeInstruction = options.finalizeInstruction
     this.maxTurnMs = options.maxTurnMs && options.maxTurnMs > 0 ? options.maxTurnMs : 0
   }
 
@@ -382,6 +389,7 @@ export class AgentLoop implements AgentFactory {
       this.maxSteps,
       this.maxToolCalls,
       this.finalizeOnBudget,
+      this.finalizeInstruction,
       this.maxTurnMs,
       (status) => {
         this.events.emit({
