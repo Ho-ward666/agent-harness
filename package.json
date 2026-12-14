@@ -29,7 +29,8 @@
     "fast-xml-parser": "^5.12.1",
     "ink": "^8.0.0",
     "linkedom": "^0.18.15",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "undici": "^6.21.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

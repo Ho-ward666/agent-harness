@@ -14,6 +14,10 @@ harness-agent --baseurl <模型地址> --key <临时凭据> prompt <完整提示
 适配器向 `<模型地址>/chat/completions` 发送 OpenAI 兼容请求，凭据只放在
 `Authorization: Bearer` 头中，不写入输出或轨迹。
 
+Runner 启动时会注入临时代理与 CA。适配器检测到 `HTTPS_PROXY` / `HTTP_PROXY`
+后，通过 undici `ProxyAgent` 把包括模型调用、搜索和抓取在内的 `fetch` 请求统一
+送到检查代理，并读取 `NODE_EXTRA_CA_CERTS` 或 `SSL_CERT_FILE` 信任临时证书。
+
 ## 输出
 
 最终答案写到 stdout 的 `<hb_result>` 标记内：
@@ -38,6 +42,9 @@ harness-agent --baseurl <模型地址> --key <临时凭据> prompt <完整提示
 | `HARNESS_BENCH_MAX_STEPS` | `24` | 每题模型步数上限 |
 | `HARNESS_BENCH_MAX_TOOL_CALLS` | `40` | 每题工具调用上限 |
 | `HARNESS_BENCH_TURN_MS` | `140000` | 每题墙钟上限，为平台默认的 180 秒留出收尾时间 |
+
+首次运行会展示网络检查说明并要求输入 `y`。确认接受检查后，自动化运行可设置
+`HARNESS_BENCH_ALLOW_INSPECTION=1`；该变量不会传给 Agent。
 
 ## 自测
 

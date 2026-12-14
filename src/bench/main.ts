@@ -12,6 +12,7 @@ import { WebFetchPlugin } from '../plugin/webfetch/index.js'
 import { WebSearchPlugin } from '../plugin/web-search/index.js'
 import { loadDotEnv } from '../utils/env.js'
 import { BENCH_SYSTEM_PROMPT } from './prompt.js'
+import { installBenchProxy } from './proxy.js'
 import { buildTrace, formatResult, parseArgs } from './protocol.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -19,6 +20,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   loadDotEnv(join(ROOT, '.env'))
+  installBenchProxy()
 
   const sessions = new SessionStore()
   const systemPrompt = new SystemPrompt()

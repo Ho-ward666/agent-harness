@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { connect } from 'node:net'
 import test from 'node:test'
+import { Agent, setGlobalDispatcher } from 'undici'
 import { Session } from '../src/core/session/index.js'
+import { installBenchProxy } from '../src/bench/proxy.js'
 import { buildTrace, formatResult, parseArgs } from '../src/bench/protocol.js'
 
 test('bench agent parses the fixed Runner arguments', () => {
@@ -57,4 +61,47 @@ test('bench trace pairs tool calls with results and renumbers seq', () => {
     [2, 'tool'],
   ])
   assert.deepEqual(buildTrace(session)[2]?.arguments, { query: '关键词' })
+})
+
+test('bench proxy routes global fetch through the inspection proxy', async () => {
+  let seenPath = ''
+  const target = createServer((request, response) => {
+    seenPath = request.url ?? ''
+    response.end('proxied')
+  })
+  await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve))
+  const targetAddress = target.address()
+  assert.ok(targetAddress && typeof targetAddress === 'object')
+
+  let connects = 0
+  const proxy = createServer()
+  proxy.on('connect', (_request, clientSocket, head) => {
+    connects += 1
+    const upstream = connect(targetAddress.port, '127.0.0.1', () => {
+      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+      if (head.length > 0) upstream.write(head)
+      upstream.pipe(clientSocket)
+      clientSocket.pipe(upstream)
+    })
+    upstream.on('error', () => clientSocket.destroy())
+  })
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+  const proxyAddress = proxy.address()
+  assert.ok(proxyAddress && typeof proxyAddress === 'object')
+
+  try {
+    assert.equal(installBenchProxy({ HTTP_PROXY: `http://127.0.0.1:${proxyAddress.port}` }), true)
+    const response = await fetch('http://bench.invalid/data', { signal: AbortSignal.timeout(5_000) })
+    assert.equal(await response.text(), 'proxied')
+    assert.equal(seenPath, '/data')
+    assert.equal(connects, 1)
+  } finally {
+    setGlobalDispatcher(new Agent())
+    proxy.closeAllConnections()
+    target.closeAllConnections()
+    await Promise.all([
+      new Promise<void>((resolve) => proxy.close(() => resolve())),
+      new Promise<void>((resolve) => target.close(() => resolve())),
+    ])
+  }
 })
