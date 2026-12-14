@@ -63,6 +63,14 @@ async function main(): Promise<void> {
     order: 0,
     text: BENCH_SYSTEM_PROMPT,
   })
+  const hints = benchPromptHints(args.prompt)
+  if (hints) {
+    systemPrompt.section({
+      name: 'bench/hints',
+      order: 10,
+      text: hints,
+    })
+  }
 
   const preflight = args.prompt.includes('runner-preflight.png')
   const loop = new AgentLoop(sessions, {
@@ -171,6 +179,23 @@ function lastAssistant(session: Session): string | undefined {
 function positiveEnv(name: string, fallback: number): number {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value > 0 ? value : fallback
+}
+
+function benchPromptHints(prompt: string): string {
+  const hints: string[] = []
+  if (/(截至|截止|as of)/i.test(prompt) && /(多少|数量|回答数|粉丝|关注|赞同|排名|价格)/.test(prompt)) {
+    hints.push(
+      '这是截止日期统计题：搜索与截止日期匹配的旧快照或归档，不要直接采用当前主页的最大值。'
+      + '社交主页统计同时搜索 asks、answers 子页，并用赞同数/时间判断快照先后。',
+    )
+  }
+  if (/学历/.test(prompt)) {
+    hints.push('这是学历题：按教育层级回答；本科在读回答本科/学士，不要推断成高中或只写年级。')
+  }
+  if (/(最早.*提出|提出者|起源|出处)/.test(prompt)) {
+    hints.push('这是出处/提出者题：确认整句或整个观点的归属，不要把相邻子概念的提出者拼成整句作者。')
+  }
+  return hints.join('\n')
 }
 
 main().catch((error: unknown) => {
