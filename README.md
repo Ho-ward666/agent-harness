@@ -112,6 +112,7 @@ harness-bench run --data-id websearch-bench@v1 -- harness-agent
 
 首次运行会展示 Runner 的网络检查说明，确认后输入 `y`。Agent 的模型调用会通过
 Runner 注入的 `HTTP_PROXY`、`HTTPS_PROXY` 和临时 CA 接受检查，搜索与网页抓取保持直连。
+正式题会限制搜索/抓取次数、拒绝重复工具调用，并在提交前做一次按证据和输出格式的答案校验。
 
 `harness-agent` 会从项目 `.env` 读取 `SERPER_API_KEY`。平台模型 ID 默认从
 `/models` 自动探测，也可用 `HARNESS_BENCH_MODEL` 覆盖。协议细节见

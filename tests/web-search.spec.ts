@@ -310,6 +310,7 @@ test('web_search compact mode rejects duplicate queries', async () => {
     rejectDuplicates: true,
     compact: true,
     defaultLimit: 5,
+    maxLimit: 5,
   }).install(tools, scope)
 
   const context = { scope, signal: new AbortController().signal }
@@ -317,7 +318,7 @@ test('web_search compact mode rejects duplicate queries', async () => {
     const first = await tools.execute({
       id: 'compact-1',
       name: 'web_search',
-      arguments: { query: 'same query' },
+      arguments: { query: 'same query', limit: 10 },
     }, context)
     const firstPayload = JSON.parse(first.content) as { results: { score?: number }[] }
     assert.equal(firstPayload.results[0]?.score, undefined)

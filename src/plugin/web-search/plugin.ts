@@ -17,6 +17,7 @@ export interface WebSearchPluginOptions {
   /** Return only titles, URLs, snippets and backend status. */
   readonly compact?: boolean
   readonly defaultLimit?: number
+  readonly maxLimit?: number
 }
 
 export class WebSearchPlugin {
@@ -77,7 +78,7 @@ export class WebSearchPlugin {
         }
         seen.add(key)
         const report = await service.search(query, {
-          limit: args.limit ?? options.defaultLimit,
+          limit: Math.min(args.limit ?? options.defaultLimit ?? 8, options.maxLimit ?? 10),
           signal: context.signal,
           ...(fallbackQuery ? { fallbackQuery } : {}),
         })

@@ -16,6 +16,7 @@ import { BENCH_SYSTEM_PROMPT } from './prompt.js'
 import { createBenchFetch } from './proxy.js'
 import { buildTrace, formatResult, parseArgs } from './protocol.js'
 import { retryFetch } from './retry.js'
+import { verifyAnswer } from './verify.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -40,6 +41,7 @@ async function main(): Promise<void> {
     rejectDuplicates: true,
     compact: true,
     defaultLimit: 5,
+    maxLimit: 5,
   })
   const webFetch = new WebFetchPlugin({
     rejectDuplicates: true,
@@ -111,6 +113,9 @@ async function main(): Promise<void> {
     trace = buildTrace(handle.agent.session)
       .map((record) => JSON.stringify(record))
       .join('\n')
+    if (answer && !preflight) {
+      answer = await verifyAnswer(llm, handle.agent.session, args.prompt, answer)
+    }
   } finally {
     await handle.dispose()
   }

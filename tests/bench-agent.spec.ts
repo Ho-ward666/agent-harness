@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { connect } from 'node:net'
 import test from 'node:test'
+import type { LlmAdapter } from '../src/core/llm/index.js'
 import { Session } from '../src/core/session/index.js'
 import { createBenchFetch } from '../src/bench/proxy.js'
 import { buildTrace, formatResult, parseArgs } from '../src/bench/protocol.js'
 import { retryFetch } from '../src/bench/retry.js'
+import { verifyAnswer } from '../src/bench/verify.js'
 
 test('bench agent parses the fixed Runner arguments', () => {
   assert.deepEqual(
@@ -128,4 +130,31 @@ test('bench model fetch retries transient gateway errors', async () => {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
+})
+
+test('bench verifier reconciles the draft with collected evidence', async () => {
+  const session = new Session('verify-test')
+  session.append({
+    type: 'tool/result',
+    result: { callId: 'c1', name: 'web_search', content: '证据', isError: false },
+  })
+  let seen = ''
+  const llm: LlmAdapter = {
+    complete(request) {
+      seen = request.messages[0]?.content ?? ''
+      return { text: '2024' }
+    },
+  }
+
+  assert.equal(await verifyAnswer(llm, session, '题目', '草稿'), '2024')
+  assert.match(seen, /草稿答案：\n草稿/)
+})
+
+test('bench verifier keeps the draft when there is no evidence', async () => {
+  const llm: LlmAdapter = {
+    complete() {
+      throw new Error('should not call the model')
+    },
+  }
+  assert.equal(await verifyAnswer(llm, new Session('empty'), '题目', '草稿'), '草稿')
 })
