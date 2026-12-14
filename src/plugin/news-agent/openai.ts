@@ -7,11 +7,19 @@ export interface OpenAiLlmOptions {
   readonly baseUrl?: string
   readonly temperature?: number
   readonly fetchImpl?: typeof fetch
+  /** Convert Markdown image links in user messages to image_url content parts. */
+  readonly vision?: boolean
+}
+
+interface ChatContentPart {
+  readonly type: 'text' | 'image_url'
+  readonly text?: string
+  readonly image_url?: { readonly url: string }
 }
 
 interface ChatMessage {
   readonly role: 'system' | 'user' | 'assistant'
-  readonly content: string
+  readonly content: string | readonly ChatContentPart[]
 }
 
 /**
@@ -30,10 +38,15 @@ export class OpenAiLlmAdapter implements LlmAdapter {
       { role: 'system', content: request.system },
       ...request.messages
         .filter((message) => message.role !== 'system')
-        .map((message) => ({
-          role: message.role === 'tool' ? 'user' as const : message.role,
-          content: message.content,
-        })),
+        .map((message) => {
+          const role = message.role === 'tool' ? 'user' as const : message.role
+          return {
+            role,
+            content: role === 'user' && this.options.vision
+              ? withImages(message.content)
+              : message.content,
+          }
+        }),
     ]
 
     if (request.toolResults.length > 0) {
@@ -130,4 +143,18 @@ function parseArguments(raw: string | undefined): Record<string, unknown> {
   } catch {
     return {}
   }
+}
+
+function withImages(text: string): string | readonly ChatContentPart[] {
+  const images = [...text.matchAll(/!\[[^\]]*]\((https?:\/\/[^)\s]+)\)/g)]
+    .flatMap((match) => match[1] ? [match[1]] : [])
+  if (images.length === 0) return text
+
+  return [
+    { type: 'text', text },
+    ...[...new Set(images)].map((url) => ({
+      type: 'image_url' as const,
+      image_url: { url },
+    })),
+  ]
 }

@@ -11,8 +11,9 @@ import { OpenAiLlmAdapter } from '../plugin/news-agent/openai.js'
 import { WebFetchPlugin } from '../plugin/webfetch/index.js'
 import { WebSearchPlugin } from '../plugin/web-search/index.js'
 import { loadDotEnv } from '../utils/env.js'
+import { debugLog, loggedFetch } from './debug.js'
 import { BENCH_SYSTEM_PROMPT } from './prompt.js'
-import { installBenchProxy } from './proxy.js'
+import { createBenchFetch } from './proxy.js'
 import { buildTrace, formatResult, parseArgs } from './protocol.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -20,18 +21,27 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   loadDotEnv(join(ROOT, '.env'))
-  installBenchProxy()
+  const platformFetch = loggedFetch(createBenchFetch(), 'llm')
+  debugLog('start', {
+    pid: process.pid,
+    cwd: process.cwd(),
+    baseUrl: new URL(args.baseUrl).origin,
+    proxied: Boolean(process.env.HTTPS_PROXY ?? process.env.HTTP_PROXY),
+  })
 
   const sessions = new SessionStore()
   const systemPrompt = new SystemPrompt()
   const tools = new ToolRegistry()
   const webSearch = new WebSearchPlugin()
   const webFetch = new WebFetchPlugin()
-  const model = await resolveModel(args.baseUrl, args.apiKey)
+  const model = await resolveModel(args.baseUrl, args.apiKey, platformFetch)
+  debugLog('model', { model })
   const llm = new OpenAiLlmAdapter({
     apiKey: args.apiKey,
     baseUrl: args.baseUrl,
     model,
+    fetchImpl: platformFetch,
+    vision: true,
   })
 
   systemPrompt.section({
@@ -57,10 +67,26 @@ async function main(): Promise<void> {
       webFetch.install(tools, agent.scope)
     },
   })
+  handle.agent.session.subscribe((event) => {
+    if (event.type === 'step/start') debugLog('step', { step: event.step })
+    else if (event.type === 'tool/call') debugLog('tool:call', { name: event.call.name })
+    else if (event.type === 'tool/result') {
+      debugLog('tool:result', {
+        name: event.result.name,
+        isError: event.result.isError,
+        length: event.result.content.length,
+      })
+    } else if (event.type === 'assistant/message') {
+      debugLog('assistant', { length: event.message.content.length })
+    } else if (event.type === 'turn/end') {
+      debugLog('turn:end', { reason: event.reason ?? null })
+    }
+  })
 
   let answer: string | undefined
   let trace = ''
   try {
+    debugLog('agent:start')
     await handle.agent.followup(args.prompt)
     await handle.agent.whenIdle()
     answer = lastAssistant(handle.agent.session)
@@ -72,27 +98,35 @@ async function main(): Promise<void> {
   }
 
   if (!answer) throw new Error('Agent produced no answer')
+  debugLog('agent:done', { answerLength: answer.length })
 
   const tracePath = resolve(process.cwd(), 'harness-trace.jsonl')
   writeFileSync(tracePath, `${trace}\n`, 'utf8')
   console.log(formatResult({ answer, outputs: [], trace: tracePath }))
 }
 
-async function resolveModel(baseUrl: string, apiKey: string): Promise<string> {
+async function resolveModel(baseUrl: string, apiKey: string, fetchImpl: typeof fetch): Promise<string> {
   const override = process.env.HARNESS_BENCH_MODEL?.trim()
   if (override) return override
 
   try {
-    const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/models`, {
+    debugLog('models:start')
+    const response = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/models`, {
       headers: { authorization: `Bearer ${apiKey}` },
       signal: AbortSignal.timeout(3_000),
     })
     if (response.ok) {
       const payload = await response.json() as { data?: { id?: unknown }[] }
       const id = payload.data?.find((item) => typeof item.id === 'string' && item.id.trim())?.id
+      debugLog('models:done', { status: response.status, found: typeof id === 'string' })
       if (typeof id === 'string') return id.trim()
+    } else {
+      debugLog('models:done', { status: response.status, found: false })
     }
-  } catch {
+  } catch (error) {
+    debugLog('models:error', {
+      message: error instanceof Error ? error.message : String(error),
+    })
     // The benchmark proxy may not expose /models; the platform still chooses the model.
   }
 
@@ -116,6 +150,8 @@ function positiveEnv(name: string, fallback: number): number {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error))
+  const message = error instanceof Error ? error.message : String(error)
+  debugLog('fatal', { message })
+  console.error(message)
   process.exitCode = 1
 })

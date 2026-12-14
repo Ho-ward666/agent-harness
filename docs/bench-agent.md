@@ -15,8 +15,8 @@ harness-agent --baseurl <模型地址> --key <临时凭据> prompt <完整提示
 `Authorization: Bearer` 头中，不写入输出或轨迹。
 
 Runner 启动时会注入临时代理与 CA。适配器检测到 `HTTPS_PROXY` / `HTTP_PROXY`
-后，通过 undici `ProxyAgent` 把包括模型调用、搜索和抓取在内的 `fetch` 请求统一
-送到检查代理，并读取 `NODE_EXTRA_CA_CERTS` 或 `SSL_CERT_FILE` 信任临时证书。
+后，通过 undici `ProxyAgent` 把模型请求送到检查代理，并读取
+`NODE_EXTRA_CA_CERTS` 或 `SSL_CERT_FILE` 信任临时证书。网页搜索与抓取保持直连。
 
 ## 输出
 

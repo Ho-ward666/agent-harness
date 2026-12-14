@@ -12,7 +12,13 @@ import { OpenAiLlmAdapter } from '../src/plugin/news-agent/index.js'
 
 interface ChatBody {
   readonly model?: string
-  readonly messages?: readonly { readonly content?: string }[]
+  readonly messages?: readonly {
+    readonly content?: string | readonly {
+      readonly type?: string
+      readonly text?: string
+      readonly image_url?: { readonly url?: string }
+    }[]
+  }[]
   readonly tools?: readonly { readonly function?: { readonly name?: string } }[]
 }
 
@@ -87,10 +93,53 @@ test('OpenAI adapter sends tools, replays results and returns the answer', async
     assert.equal(bodies[0]?.tools?.[0]?.function?.name, 'echo_tool')
     assert.ok(
       bodies[1]?.messages?.some((message) =>
-        message.content?.includes('echo:hi')),
+        typeof message.content === 'string' && message.content.includes('echo:hi')),
     )
   } finally {
     await handle.dispose()
+    server.close()
+  }
+})
+
+test('OpenAI adapter converts Markdown images to image_url parts when vision is enabled', async () => {
+  let seen: ChatBody | undefined
+  const server = createServer(async (request, response) => {
+    seen = await readJson(request)
+    response.writeHead(200, { 'content-type': 'application/json' })
+    response.end(JSON.stringify({ choices: [{ message: { content: '3' } }] }))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+
+  const llm = new OpenAiLlmAdapter({
+    apiKey: 'test-key',
+    model: 'test-model',
+    baseUrl: `http://127.0.0.1:${port}/v1`,
+    vision: true,
+  })
+
+  try {
+    await llm.complete({
+      agentId: 'a',
+      step: 1,
+      system: 's',
+      messages: [{
+        id: 'm1',
+        role: 'user',
+        content: '数骰子 ![附件 1](https://example.com/dice.png)',
+        createdAt: Date.now(),
+      }],
+      tools: [],
+      toolResults: [],
+      signal: new AbortController().signal,
+    })
+
+    const content = seen?.messages?.at(-1)?.content
+    assert.ok(Array.isArray(content))
+    assert.deepEqual(content?.find((part) => part.type === 'image_url')?.image_url, {
+      url: 'https://example.com/dice.png',
+    })
+  } finally {
     server.close()
   }
 })
