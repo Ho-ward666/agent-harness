@@ -29,6 +29,9 @@ async function main(): Promise<void> {
     baseUrl: new URL(args.baseUrl).origin,
     proxied: Boolean(process.env.HTTPS_PROXY ?? process.env.HTTP_PROXY),
   })
+  debugLog('prompt', {
+    text: args.prompt.length > 6_000 ? `${args.prompt.slice(0, 6_000)}…` : args.prompt,
+  })
 
   const sessions = new SessionStore()
   const systemPrompt = new SystemPrompt()
@@ -82,7 +85,9 @@ async function main(): Promise<void> {
   })
   handle.agent.session.subscribe((event) => {
     if (event.type === 'step/start') debugLog('step', { step: event.step })
-    else if (event.type === 'tool/call') debugLog('tool:call', { name: event.call.name })
+    else if (event.type === 'tool/call') {
+      debugLog('tool:call', { name: event.call.name, arguments: event.call.arguments })
+    }
     else if (event.type === 'tool/result') {
       debugLog('tool:result', {
         name: event.result.name,
