@@ -5,6 +5,7 @@ import test from 'node:test'
 import { Session } from '../src/core/session/index.js'
 import { createBenchFetch } from '../src/bench/proxy.js'
 import { buildTrace, formatResult, parseArgs } from '../src/bench/protocol.js'
+import { retryFetch } from '../src/bench/retry.js'
 
 test('bench agent parses the fixed Runner arguments', () => {
   assert.deepEqual(
@@ -101,5 +102,30 @@ test('bench proxy routes model fetch through the inspection proxy', async () => 
       new Promise<void>((resolve) => proxy.close(() => resolve())),
       new Promise<void>((resolve) => target.close(() => resolve())),
     ])
+  }
+})
+
+test('bench model fetch retries transient gateway errors', async () => {
+  let calls = 0
+  const server = createServer((_request, response) => {
+    calls += 1
+    response.writeHead(calls < 3 ? 502 : 200)
+    response.end(calls < 3 ? 'bad gateway' : 'ok')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  assert.ok(address && typeof address === 'object')
+
+  try {
+    const response = await retryFetch(fetch)(
+      `http://127.0.0.1:${address.port}/chat/completions`,
+      { method: 'POST', body: '{}' },
+    )
+    assert.equal(response.status, 200)
+    assert.equal(await response.text(), 'ok')
+    assert.equal(calls, 3)
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })

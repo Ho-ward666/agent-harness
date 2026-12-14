@@ -15,13 +15,14 @@ import { debugLog, loggedFetch } from './debug.js'
 import { BENCH_SYSTEM_PROMPT } from './prompt.js'
 import { createBenchFetch } from './proxy.js'
 import { buildTrace, formatResult, parseArgs } from './protocol.js'
+import { retryFetch } from './retry.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   loadDotEnv(join(ROOT, '.env'))
-  const platformFetch = loggedFetch(createBenchFetch(), 'llm')
+  const platformFetch = loggedFetch(retryFetch(createBenchFetch()), 'llm')
   debugLog('start', {
     pid: process.pid,
     cwd: process.cwd(),
