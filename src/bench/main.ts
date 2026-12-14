@@ -122,6 +122,7 @@ async function main(): Promise<void> {
 
   if (!answer) throw new Error('Agent produced no answer')
   debugLog('agent:done', { answerLength: answer.length })
+  debugLog('answer', { text: answer.length > 4_000 ? `${answer.slice(0, 4_000)}…` : answer })
 
   const tracePath = resolve(process.cwd(), 'harness-trace.jsonl')
   writeFileSync(tracePath, `${trace}\n`, 'utf8')
